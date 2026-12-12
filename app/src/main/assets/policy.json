@@ -1,0 +1,34 @@
+{
+ "thresholds": {
+  "likely_ai_at_or_above": 4.286285604950269,
+  "uncertain_at_or_above": 2.917979534512404
+ },
+ "bands": [
+  "likely_real",
+  "uncertain",
+  "likely_ai"
+ ],
+ "rule": "score >= likely_ai_at_or_above -> likely_ai; uncertain_at_or_above <= score < likely_ai_at_or_above -> uncertain; else likely_real",
+ "calibration": "Both lines were set on held-out real photos in 16 groups (phone, camera, stock, edited, screenshots and documents, news, social copies and more; at least 500 photos each, none used in training). likely_ai: the lowest score at which every group's false-positive rate is at most 2% with 95% confidence (corrected for 16 groups). uncertain: the same rule at 5%.",
+ "display": {
+  "p_ai": "1 / (1 + exp(-ln(9) * (score - uncertain) / (likely_ai - uncertain)))",
+  "meaning": "0.5 at the uncertain line, 0.9 at the likely-AI line. A display score, NOT a calibrated probability."
+ },
+ "heatmap": {
+  "experimental": true,
+  "member": "pel",
+  "crop": "native 336 x 336 crops scored one by one by the PE-L member",
+  "max_side": 1024,
+  "overlap": 0.5,
+  "min_crops": 16,
+  "max_crops": 64,
+  "min_stride_px": 24,
+  "batch": 32,
+  "crop_thresholds": {
+   "likely_ai_at_or_above": 1.563832998275757,
+   "uncertain_at_or_above": -0.6165828108787536
+  },
+  "crop_thresholds_about": "the PE-L centre-crop logit at 0.1% / 1% false positives for ONE crop on held-out real photos; with many crops per image, a few warm crops on a real photo are normal",
+  "note": "never changes the image-level score or verdict"
+ }
+}

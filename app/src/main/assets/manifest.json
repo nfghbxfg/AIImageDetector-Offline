@@ -1,0 +1,884 @@
+{
+ "version": "1.7-mesmer-heatmap",
+ "name": "AI 图像检测（下载版）",
+ "models": [
+  {
+   "id": "mirage_siglip2",
+   "name": "Mirage SigLIP2 Base (FP32)",
+   "role": "scene:news",
+   "group": "extended",
+   "file": "mirage_siglip2.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    1
+   ],
+   "auc": 0.588,
+   "note": "",
+   "license": "Apache-2.0",
+   "bytes": 344590299,
+   "sha256": "2f42b7beebe11b6470d0066726083edad90cd08141b42ac045d69dc8cc9e564f",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_mirage_siglip2_base_fp32.onnx"
+  },
+  {
+   "id": "lpx_swinv2",
+   "name": "LPX AI Detector SwinV2 Large",
+   "role": "primary",
+   "group": "core",
+   "file": "lpx_swinv2.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 256,
+   "resize": "stretch",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.658,
+   "note": "",
+   "license": "unspecified",
+   "bytes": 904854552,
+   "sha256": "a2346d0e9f56d2d1593ba76758988b4e8da4e65a5bc65e7c3cf9798a86c9a2bf",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_lpx_swinv2_large_fp32.onnx"
+  },
+  {
+   "id": "capcheck_vitb",
+   "name": "CapCheck AI Image Detection",
+   "role": "compare-only",
+   "group": "extended",
+   "file": "capcheck_vitb.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    1
+   ],
+   "auc": 0.421,
+   "note": "",
+   "license": "Apache-2.0",
+   "bytes": 343401688,
+   "sha256": "44cb205f596f2530686bf4895e3678f08f9483c926b6bdc0e02998d5b54978a2",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_capcheck_vit_base_fp32.onnx"
+  },
+  {
+   "id": "deepfake_v2",
+   "name": "Deep Fake Detector V2",
+   "role": "face",
+   "group": "extended",
+   "file": "deepfake_v2.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    1
+   ],
+   "auc": 0.56,
+   "note": "",
+   "license": "unverified",
+   "bytes": 343401688,
+   "sha256": "2e0662a81744aca769e240fd1daa3f44225c50d0565fd8fb8f702d1f26609c91",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_deepfake_v2_vit_base_fp32.onnx"
+  },
+  {
+   "id": "community_vits384",
+   "name": "Community Forensics ViT-S/384",
+   "role": "forensic:hires",
+   "group": "extended",
+   "file": "community_vits384.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 384,
+   "resize": "shortest_center_crop",
+   "mean": [
+    0.48145467,
+    0.4578275,
+    0.40821072
+   ],
+   "std": [
+    0.26862955,
+    0.2613026,
+    0.2757771
+   ],
+   "output": "sigmoid",
+   "aiIndex": [],
+   "auc": 0.406,
+   "note": "",
+   "license": "MIT",
+   "bytes": 143845409,
+   "sha256": "55602c73f457858f0b48c19bfa03bc6bd218f37027cb1f6b569ee24e2f954d03",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_community_forensics_vit_small_384_fp32.onnx"
+  },
+  {
+   "id": "smogy_swinb",
+   "name": "SMOGY Swin Base",
+   "role": "retired",
+   "group": "core",
+   "file": "smogy_swinb.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.625,
+   "note": "已被 Mesmer 替代；本地文件存在时可删除，删除后不再显示",
+   "license": "CC-BY-NC-4.0",
+   "bytes": 351983641,
+   "sha256": "51bd73cb17e68cde821eda4b978ef63b3ae4063e25b79a2c99bf84399988ea39",
+   "builtin": false,
+   "source": "retired",
+   "url": "",
+   "retired": true
+  },
+  {
+   "id": "mesmer",
+   "name": "Mesmer AI Image Detector",
+   "role": "support",
+   "group": "mesmer",
+   "file": "mesmer_pel.onnx",
+   "inputName": "pixels",
+   "inputSize": 336,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.97,
+   "note": "双骨干五视图融合，需 6 个组件全部就绪；CC-BY-NC-SA-4.0",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 1622153530,
+   "sha256": "",
+   "builtin": false,
+   "url": "",
+   "source": "composite"
+  },
+  {
+   "id": "mesmer_pel",
+   "name": "Mesmer · PE-L 8-bit（主视图）",
+   "role": "component",
+   "group": "mesmer",
+   "file": "mesmer_pel.onnx",
+   "inputName": "pixels",
+   "inputSize": 336,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.0,
+   "note": "Mesmer 组件，需全部下载后由 Mesmer 模式统一推理",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 370004755,
+   "sha256": "9460bf4524a3b41769f3dd315ee945c14e805cde5c405c7e45d717bfc4a4507f",
+   "builtin": false,
+   "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q8/pel.onnx?download=true",
+   "source": "http"
+  },
+  {
+   "id": "mesmer_peg_a",
+   "name": "Mesmer · PE-G 分段 1/4",
+   "role": "component",
+   "group": "mesmer",
+   "file": "mesmer_peg_a.onnx",
+   "inputName": "pixels",
+   "inputSize": 448,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.0,
+   "note": "Mesmer 组件，需全部下载后由 Mesmer 模式统一推理",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 319913200,
+   "sha256": "54d2a292ed5e1499869c6ec1f2369f08a334de2c17066e6e9e2dfc05d9f8ff1d",
+   "builtin": false,
+   "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_a.onnx?download=true",
+   "source": "http"
+  },
+  {
+   "id": "mesmer_peg_b",
+   "name": "Mesmer · PE-G 分段 2/4",
+   "role": "component",
+   "group": "mesmer",
+   "file": "mesmer_peg_b.onnx",
+   "inputName": "pixels",
+   "inputSize": 448,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.0,
+   "note": "Mesmer 组件，需全部下载后由 Mesmer 模式统一推理",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 286210256,
+   "sha256": "6b0fb7e53cbb6c3e0eeb5359f328650373f424922c798581e0e805c977de3666",
+   "builtin": false,
+   "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_b.onnx?download=true",
+   "source": "http"
+  },
+  {
+   "id": "mesmer_peg_c",
+   "name": "Mesmer · PE-G 分段 3/4",
+   "role": "component",
+   "group": "mesmer",
+   "file": "mesmer_peg_c.onnx",
+   "inputName": "pixels",
+   "inputSize": 448,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.0,
+   "note": "Mesmer 组件，需全部下载后由 Mesmer 模式统一推理",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 309995807,
+   "sha256": "5f613db1ebd7e81957109660df9fe910e66871f5c82ad0ba9462dee4054dd3d3",
+   "builtin": false,
+   "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_c.onnx?download=true",
+   "source": "http"
+  },
+  {
+   "id": "mesmer_peg_d",
+   "name": "Mesmer · PE-G 分段 4/4",
+   "role": "component",
+   "group": "mesmer",
+   "file": "mesmer_peg_d.onnx",
+   "inputName": "pixels",
+   "inputSize": 448,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.0,
+   "note": "Mesmer 组件，需全部下载后由 Mesmer 模式统一推理",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 305707526,
+   "sha256": "57bb70eb22ccfa3f4580503055cf2651bd1fefb73a896e679a705a5088c9a519",
+   "builtin": false,
+   "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_d.onnx?download=true",
+   "source": "http"
+  },
+  {
+   "id": "mesmer_head",
+   "name": "Mesmer · PE-G 线性头",
+   "role": "component",
+   "group": "mesmer",
+   "file": "mesmer_head.bin",
+   "inputName": "pixels",
+   "inputSize": 448,
+   "resize": "sparse",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "custom",
+   "aiIndex": [],
+   "auc": 0.0,
+   "note": "Mesmer 组件，需全部下载后由 Mesmer 模式统一推理",
+   "license": "CC-BY-NC-SA-4.0",
+   "bytes": 125956,
+   "sha256": "a1440f7d360c433835e7a146bb3fde8d93efa2ee2f672b46b56b85d21f19bcc0",
+   "builtin": false,
+   "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/peg_head.bin?download=true",
+   "source": "http"
+  },
+  {
+   "id": "distilled_vits",
+   "name": "AI Image Detect Distilled",
+   "role": "compare-only",
+   "group": "extended",
+   "file": "distilled_vits.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.724,
+   "note": "constant-high; FPR@0.5=1.00",
+   "license": "MIT",
+   "bytes": 58410332,
+   "sha256": "87b4331f22418a4cb50901851a1c28f64a0ca4f58728442d073b4bed9922ba86",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_distilled_vit_small_fp32.onnx"
+  },
+  {
+   "id": "ai_vs_df_vs_real",
+   "name": "AI vs Deepfake vs Real",
+   "role": "face",
+   "group": "extended",
+   "file": "ai_vs_df_vs_real.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0,
+    1
+   ],
+   "auc": 0.513,
+   "note": "",
+   "license": "Apache-2.0",
+   "bytes": 343417229,
+   "sha256": "6ce5eb048dbf95c9702525abc24db5a38030221754024e0e1e31fdebc6c512b1",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_ai_vs_deepfake_vs_real_fp32.onnx"
+  },
+  {
+   "id": "resnet50",
+   "name": "ResNet-50 AI Detector",
+   "role": "compare-only",
+   "group": "extended",
+   "file": "resnet50.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "shortest_center_crop",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.499,
+   "note": "",
+   "license": "Apache-2.0",
+   "bytes": 93978312,
+   "sha256": "ce8e30aebdad71e7a6b55d1ce08ff25496d1be3207bfd1dbd7285d8133a102ee",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_resnet50_fp32.onnx"
+  },
+  {
+   "id": "convnext_t",
+   "name": "ConvNeXT Tiny AI Detector",
+   "role": "forensic:texture",
+   "group": "extended",
+   "file": "convnext_t.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "shortest_center_crop",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.554,
+   "note": "",
+   "license": "Apache-2.0",
+   "bytes": 111372433,
+   "sha256": "fa1a4cc62639a1d2c8020a46dca21810f50766b9f961ac2e497c0908ab4a4110",
+   "builtin": false,
+   "source": "http",
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_convnext_tiny_fp32.onnx"
+  },
+  {
+   "id": "sdxl_detector",
+   "name": "Organika SDXL Detector",
+   "role": "scene:sdxl",
+   "group": "extended",
+   "file": "sdxl_detector.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.561,
+   "note": "",
+   "license": "CC-BY-NC-3.0",
+   "bytes": 353735517,
+   "sha256": "966487e0b8e43d35c803e7e6b794fb7164b1d9e23329388773a55f2b2bd4d1e4",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "ateeqq_siglip",
+   "name": "Ateeqq ai-vs-human",
+   "role": "compare-only",
+   "group": "extended",
+   "file": "ateeqq_siglip.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "prob",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.481,
+   "note": "",
+   "license": "Apache-2.0",
+   "bytes": 343342343,
+   "sha256": "7d644dd3c6a10445cb05dd8eac969bec63a184ef7b835f526095f19c6449f30e",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "umm_vitb",
+   "name": "umm-maybe AI-image-detector",
+   "role": "reverse",
+   "group": "extended",
+   "file": "umm_vitb.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "prob",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.311,
+   "note": "inverted: low score indicates AI",
+   "license": "CC-BY-ND-4.0",
+   "bytes": 351635388,
+   "sha256": "3ad594aaf6099ee31299829b062158a0e6c6358ca931ec3663e4dc4276d6a624",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "nyuad_vitb",
+   "name": "NYUAD AI-generated Detector",
+   "role": "support",
+   "group": "extended",
+   "file": "nyuad_vitb.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "prob",
+   "aiIndex": [
+    0,
+    2
+   ],
+   "auc": 0.635,
+   "note": "3-class: dalle/real/sd",
+   "license": "Apache-2.0",
+   "bytes": 343305561,
+   "sha256": "24b60753bca3de153d1510f03536ba0e566356e8a6705f928a00411db6b6100e",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "prithiv_siglip2",
+   "name": "prithivMLmods AI-vs-DF-vs-Real SigLIP2",
+   "role": "compare-only",
+   "group": "extended",
+   "file": "prithiv_siglip2.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "std": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "output": "prob",
+   "aiIndex": [
+    0,
+    1
+   ],
+   "auc": 0.524,
+   "note": "constant-high 0.97/1.00",
+   "license": "Apache-2.0",
+   "bytes": 343345419,
+   "sha256": "02a9e18653b4fd1b74b2dd9e51eb1dce5d421dac70cc642ec6dc49797c09baa6",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "univfd",
+   "name": "UniversalFakeDetect CLIP ViT-L/14",
+   "role": "compare-only",
+   "group": "extended",
+   "file": "univfd.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "shortest_center_crop",
+   "mean": [
+    0.48145467,
+    0.4578275,
+    0.40821072
+   ],
+   "std": [
+    0.26862955,
+    0.2613026,
+    0.2757771
+   ],
+   "output": "prob",
+   "aiIndex": [],
+   "auc": 0.446,
+   "note": "weights FP16+cuda-hardcoded upstream; rebuilt via open_clip",
+   "license": "MIT",
+   "bytes": 1216107160,
+   "sha256": "3cc01eff52de9df959e0d86d98c78da895e3a42e9155d56dc4947bf15f0a9252",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "npr",
+   "name": "NPR (Neighboring Pixel Relationships)",
+   "role": "forensic:resample",
+   "group": "core",
+   "file": "npr.onnx",
+   "inputName": "input",
+   "inputSize": 0,
+   "resize": "cap_longest_1280",
+   "mean": [
+    0,
+    0,
+    0
+   ],
+   "std": [
+    1,
+    1,
+    1
+   ],
+   "output": "sigmoid",
+   "aiIndex": [],
+   "auc": 0.607,
+   "note": "AUC at cap1280; native-res AUC 0.473",
+   "license": "unspecified",
+   "bytes": 5744211,
+   "sha256": "03a0aefb9166e48d46103c2d55a06c85ec00e0d1bb488a6b84acd9fd175a565a",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "nahrawy_swint",
+   "name": "Nahrawy AIorNot Swin-Tiny",
+   "role": "support",
+   "group": "core",
+   "file": "nahrawy_swint.onnx",
+   "inputName": "input",
+   "inputSize": 224,
+   "resize": "stretch",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    1
+   ],
+   "auc": 0.626,
+   "note": "",
+   "license": "unspecified",
+   "bytes": 111961599,
+   "sha256": "3e38e400f226a79a5a97ef6d18f8a012c459bcea3eb3ab722a1ff3f1890a6905",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "openfake_swinv2",
+   "name": "openfake-swinv2-base (OpenFake 2025)",
+   "role": "primary",
+   "group": "core",
+   "file": "openfake_swinv2.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 256,
+   "resize": "stretch",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    1
+   ],
+   "auc": 0.689,
+   "note": "pure-gen AUC 1.000; real FPR 1/17 @0.5",
+   "license": "unknown",
+   "bytes": 366512681,
+   "sha256": "8f739847aef6632f02598fb9b8d8449f508de99a63463d84e55207c1619cec06",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "dinov2_deepfake",
+   "name": "DINOv2-with-registers-S deepfake",
+   "role": "support:hard",
+   "group": "core",
+   "file": "dinov2_deepfake.onnx",
+   "inputName": "pixel_values",
+   "inputSize": 224,
+   "resize": "shortest_center_crop",
+   "mean": [
+    0.485,
+    0.456,
+    0.406
+   ],
+   "std": [
+    0.229,
+    0.224,
+    0.225
+   ],
+   "output": "softmax",
+   "aiIndex": [
+    0
+   ],
+   "auc": 0.599,
+   "note": "camera-opt AUC 0.747 (flipped); ai=softmax[0]",
+   "license": "apache-2.0",
+   "bytes": 90144267,
+   "sha256": "4502a11a51d899fa409c094177fa82e349042991c099243469c6d8c3204cc956",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  },
+  {
+   "id": "trufor",
+   "name": "TruFor 编辑取证",
+   "role": "forensic:edit",
+   "group": "core",
+   "file": "trufor.onnx",
+   "inputName": "input",
+   "inputSize": 512,
+   "resize": "stretch",
+   "mean": [
+    0,
+    0,
+    0
+   ],
+   "std": [
+    1,
+    1,
+    1
+   ],
+   "output": "prob",
+   "aiIndex": [],
+   "auc": 0.94,
+   "note": "拼接图 det 0.94；对 AI 生成无效；仅 M5 模式",
+   "license": "GRIP-UNINA nonprofit",
+   "bytes": 275696957,
+   "sha256": "1a1ebbc87ad0fcb5cd9c877bab1d62cc950ed8346a6123bf970bd332988870c2",
+   "builtin": false,
+   "source": "import",
+   "url": ""
+  }
+ ]
+}

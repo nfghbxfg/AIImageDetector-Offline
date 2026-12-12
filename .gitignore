@@ -1,0 +1,27 @@
+# Gradle / Android 构建产物
+.gradle/
+build/
+*/build/
+local.properties
+.cxx/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 签名私钥（不随源码发布）
+app/keystore/
+*.jks
+*.keystore
+
+# 模型权重（单独分发，不入库）
+*.onnx
+*.safetensors
+*.pth
+*.bin
+
+# 系统 / 日志
+.DS_Store
+*.log
