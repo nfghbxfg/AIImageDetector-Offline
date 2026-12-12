@@ -21,14 +21,15 @@
   "max_side": 1024,
   "overlap": 0.5,
   "min_crops": 16,
-  "max_crops": 64,
+  "max_crops": 32,
   "min_stride_px": 24,
-  "batch": 32,
+  "batch": 16,
   "crop_thresholds": {
    "likely_ai_at_or_above": 1.563832998275757,
    "uncertain_at_or_above": -0.6165828108787536
   },
   "crop_thresholds_about": "the PE-L centre-crop logit at 0.1% / 1% false positives for ONE crop on held-out real photos; with many crops per image, a few warm crops on a real photo are normal",
-  "note": "never changes the image-level score or verdict"
+  "note": "never changes the image-level score or verdict; only windows above crop_thresholds.likely_ai are drawn as boxes",
+  "grid": "evenly spaced nx x ny over the image capped at 1024px long side (same rule as the original heatmap)"
  }
 }

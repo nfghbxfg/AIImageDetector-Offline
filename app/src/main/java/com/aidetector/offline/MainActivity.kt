@@ -316,10 +316,13 @@ fun ResultCard(r: ScanResult) {
             Spacer(Modifier.weight(1f))
             Text("${r.totalMs} ms", color = TextDim, fontSize = 11.sp)
         }
-        if (r.decision.label != SubLabel.NONE && r.decision.label != SubLabel.UNKNOWN) {
-            Spacer(Modifier.height(6.dp))
-            Text("分类：${r.decision.label.cn}", color = TextMain, fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        val labelText = when (r.decision.label) {
+            SubLabel.NONE -> "分类：未发现 AI 痕迹"
+            SubLabel.UNKNOWN -> "分类：类型未定（可用「精细分析」定位后再判）"
+            else -> "分类：${r.decision.label.cn}"
         }
+        Text(labelText, color = if (r.decision.label == SubLabel.UNKNOWN) TextDim else TextMain, fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
         Text(r.decision.headlineDetail, color = TextDim, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
@@ -371,7 +374,10 @@ fun ResultCard(r: ScanResult) {
         Spacer(Modifier.height(6.dp))
         r.outputs.sortedByDescending { if (it.ok) it.aiProb else -1f }.forEach { o ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(o.modelId, color = TextDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text(
+                    o.modelId + if (o.flipped) "（已翻转）" else "",
+                    color = TextDim, fontSize = 11.sp, modifier = Modifier.weight(1f)
+                )
                 if (o.ok) {
                     Text(String.format("%.2f", o.aiProb), color = TextMain, fontSize = 11.sp, modifier = Modifier.width(44.dp))
                 } else {
@@ -441,7 +447,10 @@ fun CompareTab(vm: MainViewModel, st: UiState) {
             LazyColumn(Modifier.height(180.dp)) {
                 items(st.compareResults.sortedByDescending { it.aiProb }) { o ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                        Text(o.modelId, color = TextDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(
+                    o.modelId + if (o.flipped) "（已翻转）" else "",
+                    color = TextDim, fontSize = 11.sp, modifier = Modifier.weight(1f)
+                )
                         if (o.ok) {
                             Text(String.format("%.3f", o.aiProb), color = TextMain, fontSize = 11.sp)
                         } else {
@@ -523,10 +532,10 @@ fun ModelsTab(vm: MainViewModel, st: UiState) {
             Text("已就绪 $readyCount/${st.models.size}", color = if (readyCount == 0) Warn else TextDim, fontSize = 12.sp)
         }
         Spacer(Modifier.height(4.dp))
-        Text("APK 不内置权重：所有模型均可在应用内下载（公开 ONNX 走 HF 镜像站，自制 ONNX 走 GitHub 模型资产）。", color = TextDim, fontSize = 11.sp)
+        Text("APK 不内置权重：全部模型均可在应用内下载（公开 ONNX 走 HF 镜像站，自制 ONNX 走 GitHub 模型资产）。", color = TextDim, fontSize = 11.sp)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("共 ${st.models.count { it.canDownload }} 个可直接下载" + if (st.models.any { it.needImport }) " · ${st.models.count { it.needImport }} 个需导入" else "",
+            Text("共 ${st.models.count { it.canDownload }} 个可直接下载 · ${st.models.count { it.needImport }} 个需导入",
                 color = TextDim, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
             Text("导入文件", color = Accent, fontSize = 12.sp,
@@ -564,7 +573,12 @@ fun ModelsTab(vm: MainViewModel, st: UiState) {
                     Column(Modifier.weight(1f)) {
                         Text(m.name, color = TextMain, fontSize = 12.sp, maxLines = 1)
                         Text(
-                            "${"%.0f".format(m.bytes / 1048576f)} MB · ${m.role} · AUC ${m.auc}",
+                            "${"%.0f".format(m.bytes / 1048576f)} MB · ${m.role} · AUC ${m.auc}" +
+                                    when {
+                                        m.flip -> " · 反向（已翻转）"
+                                        !m.vote -> " · 不参与投票"
+                                        else -> ""
+                                    },
                             color = TextDim, fontSize = 10.sp
                         )
                         Spacer(Modifier.height(3.dp))
@@ -585,7 +599,10 @@ fun ModelsTab(vm: MainViewModel, st: UiState) {
                                 color = if (ready) Ok else Warn, fontSize = 10.sp
                             )
                             ready -> Text("已就绪", color = Ok, fontSize = 10.sp)
-                            m.canDownload -> Text(if (m.url.contains("github.com")) "可下载 · GitHub 模型资产" else "可下载 · HF 镜像站", color = TextDim, fontSize = 10.sp)
+                            m.canDownload -> Text(
+                                if (m.url.contains("github.com")) "可下载 · GitHub 模型资产" else "可下载 · HF 镜像站",
+                                color = TextDim, fontSize = 10.sp
+                            )
                             m.needImport -> Text("需导入独立模型包", color = Warn, fontSize = 10.sp)
                             else -> Text("无可用 ONNX 源", color = TextDim, fontSize = 10.sp)
                         }

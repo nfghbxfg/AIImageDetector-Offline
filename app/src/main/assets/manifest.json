@@ -1,5 +1,5 @@
 {
- "version": "1.9-download-all",
+ "version": "2.0.0",
  "name": "AI 图像检测（下载版）",
  "models": [
   {
@@ -32,7 +32,8 @@
    "sha256": "2f42b7beebe11b6470d0066726083edad90cd08141b42ac045d69dc8cc9e564f",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_mirage_siglip2_base_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_mirage_siglip2_base_fp32.onnx",
+   "vote": true
   },
   {
    "id": "lpx_swinv2",
@@ -64,7 +65,8 @@
    "sha256": "a2346d0e9f56d2d1593ba76758988b4e8da4e65a5bc65e7c3cf9798a86c9a2bf",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_lpx_swinv2_large_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_lpx_swinv2_large_fp32.onnx",
+   "vote": true
   },
   {
    "id": "capcheck_vitb",
@@ -90,13 +92,15 @@
     1
    ],
    "auc": 0.421,
-   "note": "",
+   "note": "反向模型（AUC 0.421），已按 1-p 翻转后低权重参与",
    "license": "Apache-2.0",
    "bytes": 343401688,
    "sha256": "44cb205f596f2530686bf4895e3678f08f9483c926b6bdc0e02998d5b54978a2",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_capcheck_vit_base_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_capcheck_vit_base_fp32.onnx",
+   "flip": true,
+   "vote": true
   },
   {
    "id": "deepfake_v2",
@@ -128,7 +132,8 @@
    "sha256": "2e0662a81744aca769e240fd1daa3f44225c50d0565fd8fb8f702d1f26609c91",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_deepfake_v2_vit_base_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_deepfake_v2_vit_base_fp32.onnx",
+   "vote": true
   },
   {
    "id": "community_vits384",
@@ -152,13 +157,15 @@
    "output": "sigmoid",
    "aiIndex": [],
    "auc": 0.406,
-   "note": "",
+   "note": "反向模型（AUC 0.406），已按 1-p 翻转后参与细节取证",
    "license": "MIT",
    "bytes": 143845409,
    "sha256": "55602c73f457858f0b48c19bfa03bc6bd218f37027cb1f6b569ee24e2f954d03",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_community_forensics_vit_small_384_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_community_forensics_vit_small_384_fp32.onnx",
+   "flip": true,
+   "vote": true
   },
   {
    "id": "smogy_swinb",
@@ -191,7 +198,8 @@
    "builtin": false,
    "source": "retired",
    "url": "",
-   "retired": true
+   "retired": true,
+   "vote": true
   },
   {
    "id": "mesmer",
@@ -221,7 +229,8 @@
    "sha256": "",
    "builtin": false,
    "url": "",
-   "source": "composite"
+   "source": "composite",
+   "vote": true
   },
   {
    "id": "mesmer_pel",
@@ -251,7 +260,8 @@
    "sha256": "9460bf4524a3b41769f3dd315ee945c14e805cde5c405c7e45d717bfc4a4507f",
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q8/pel.onnx?download=true",
-   "source": "http"
+   "source": "http",
+   "vote": false
   },
   {
    "id": "mesmer_peg_a",
@@ -281,7 +291,8 @@
    "sha256": "54d2a292ed5e1499869c6ec1f2369f08a334de2c17066e6e9e2dfc05d9f8ff1d",
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_a.onnx?download=true",
-   "source": "http"
+   "source": "http",
+   "vote": false
   },
   {
    "id": "mesmer_peg_b",
@@ -311,7 +322,8 @@
    "sha256": "6b0fb7e53cbb6c3e0eeb5359f328650373f424922c798581e0e805c977de3666",
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_b.onnx?download=true",
-   "source": "http"
+   "source": "http",
+   "vote": false
   },
   {
    "id": "mesmer_peg_c",
@@ -341,7 +353,8 @@
    "sha256": "5f613db1ebd7e81957109660df9fe910e66871f5c82ad0ba9462dee4054dd3d3",
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_c.onnx?download=true",
-   "source": "http"
+   "source": "http",
+   "vote": false
   },
   {
    "id": "mesmer_peg_d",
@@ -371,7 +384,8 @@
    "sha256": "57bb70eb22ccfa3f4580503055cf2651bd1fefb73a896e679a705a5088c9a519",
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_d.onnx?download=true",
-   "source": "http"
+   "source": "http",
+   "vote": false
   },
   {
    "id": "mesmer_head",
@@ -401,7 +415,8 @@
    "sha256": "a1440f7d360c433835e7a146bb3fde8d93efa2ee2f672b46b56b85d21f19bcc0",
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/peg_head.bin?download=true",
-   "source": "http"
+   "source": "http",
+   "vote": false
   },
   {
    "id": "distilled_vits",
@@ -427,13 +442,14 @@
     0
    ],
    "auc": 0.724,
-   "note": "constant-high; FPR@0.5=1.00",
+   "note": "constant-high; FPR@0.5=1.00，仅展示不投票",
    "license": "MIT",
    "bytes": 58410332,
    "sha256": "87b4331f22418a4cb50901851a1c28f64a0ca4f58728442d073b4bed9922ba86",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_distilled_vit_small_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_distilled_vit_small_fp32.onnx",
+   "vote": false
   },
   {
    "id": "ai_vs_df_vs_real",
@@ -466,7 +482,8 @@
    "sha256": "6ce5eb048dbf95c9702525abc24db5a38030221754024e0e1e31fdebc6c512b1",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_ai_vs_deepfake_vs_real_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_ai_vs_deepfake_vs_real_fp32.onnx",
+   "vote": false
   },
   {
    "id": "resnet50",
@@ -492,13 +509,14 @@
     0
    ],
    "auc": 0.499,
-   "note": "",
+   "note": "AUC 0.499 接近随机，仅展示不投票",
    "license": "Apache-2.0",
    "bytes": 93978312,
    "sha256": "ce8e30aebdad71e7a6b55d1ce08ff25496d1be3207bfd1dbd7285d8133a102ee",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_resnet50_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_resnet50_fp32.onnx",
+   "vote": false
   },
   {
    "id": "convnext_t",
@@ -530,7 +548,8 @@
    "sha256": "fa1a4cc62639a1d2c8020a46dca21810f50766b9f961ac2e497c0908ab4a4110",
    "builtin": false,
    "source": "http",
-   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_convnext_tiny_fp32.onnx"
+   "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_convnext_tiny_fp32.onnx",
+   "vote": true
   },
   {
    "id": "sdxl_detector",
@@ -562,7 +581,8 @@
    "sha256": "966487e0b8e43d35c803e7e6b794fb7164b1d9e23329388773a55f2b2bd4d1e4",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/sdxl_detector.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/sdxl_detector.onnx",
+   "vote": true
   },
   {
    "id": "ateeqq_siglip",
@@ -588,13 +608,15 @@
     0
    ],
    "auc": 0.481,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "反向模型（AUC 0.481），翻转后权重极低",
    "license": "Apache-2.0",
    "bytes": 343342343,
    "sha256": "7d644dd3c6a10445cb05dd8eac969bec63a184ef7b835f526095f19c6449f30e",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/ateeqq_siglip.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/ateeqq_siglip.onnx",
+   "flip": true,
+   "vote": true
   },
   {
    "id": "umm_vitb",
@@ -620,13 +642,15 @@
     0
    ],
    "auc": 0.311,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "inverted: low score indicates AI",
    "license": "CC-BY-ND-4.0",
    "bytes": 351635388,
    "sha256": "3ad594aaf6099ee31299829b062158a0e6c6358ca931ec3663e4dc4276d6a624",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/umm_vitb.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/umm_vitb.onnx",
+   "flip": true,
+   "vote": true
   },
   {
    "id": "nyuad_vitb",
@@ -653,13 +677,14 @@
     2
    ],
    "auc": 0.635,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "3-class: dalle/real/sd",
    "license": "Apache-2.0",
    "bytes": 343305561,
    "sha256": "24b60753bca3de153d1510f03536ba0e566356e8a6705f928a00411db6b6100e",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nyuad_vitb.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nyuad_vitb.onnx",
+   "vote": true
   },
   {
    "id": "prithiv_siglip2",
@@ -686,13 +711,14 @@
     1
    ],
    "auc": 0.524,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "constant-high 0.97/1.00，无区分力，仅展示不投票",
    "license": "Apache-2.0",
    "bytes": 343345419,
    "sha256": "02a9e18653b4fd1b74b2dd9e51eb1dce5d421dac70cc642ec6dc49797c09baa6",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/prithiv_siglip2.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/prithiv_siglip2.onnx",
+   "vote": false
   },
   {
    "id": "univfd",
@@ -716,13 +742,15 @@
    "output": "prob",
    "aiIndex": [],
    "auc": 0.446,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "反向模型（AUC 0.446），翻转后参与；权重 FP16+cuda-hardcoded upstream",
    "license": "MIT",
    "bytes": 1216107160,
    "sha256": "3cc01eff52de9df959e0d86d98c78da895e3a42e9155d56dc4947bf15f0a9252",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/univfd.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/univfd.onnx",
+   "flip": true,
+   "vote": true
   },
   {
    "id": "npr",
@@ -746,13 +774,14 @@
    "output": "sigmoid",
    "aiIndex": [],
    "auc": 0.607,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "AUC at cap1280; native-res AUC 0.473",
    "license": "unspecified",
    "bytes": 5744211,
    "sha256": "03a0aefb9166e48d46103c2d55a06c85ec00e0d1bb488a6b84acd9fd175a565a",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/npr.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/npr.onnx",
+   "vote": false
   },
   {
    "id": "nahrawy_swint",
@@ -784,7 +813,8 @@
    "sha256": "3e38e400f226a79a5a97ef6d18f8a012c459bcea3eb3ab722a1ff3f1890a6905",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nahrawy_swint.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nahrawy_swint.onnx",
+   "vote": true
   },
   {
    "id": "openfake_swinv2",
@@ -810,13 +840,14 @@
     1
    ],
    "auc": 0.689,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "pure-gen AUC 1.000; real FPR 1/17 @0.5",
    "license": "unknown",
    "bytes": 366512681,
    "sha256": "8f739847aef6632f02598fb9b8d8449f508de99a63463d84e55207c1619cec06",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/openfake_swinv2.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/openfake_swinv2.onnx",
+   "vote": true
   },
   {
    "id": "dinov2_deepfake",
@@ -842,13 +873,14 @@
     0
    ],
    "auc": 0.599,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "难例补充（DINOv2 registers 深伪特征）；AUC 0.599，camera-opt 0.747（翻转后）",
    "license": "apache-2.0",
    "bytes": 90144267,
    "sha256": "4502a11a51d899fa409c094177fa82e349042991c099243469c6d8c3204cc956",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/dinov2_deepfake.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/dinov2_deepfake.onnx",
+   "vote": true
   },
   {
    "id": "trufor",
@@ -872,13 +904,14 @@
    "output": "prob",
    "aiIndex": [],
    "auc": 0.94,
-   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
+   "note": "拼接图 det 0.94；对 AI 生成无效；仅 M5 模式",
    "license": "GRIP-UNINA nonprofit",
    "bytes": 275696957,
    "sha256": "1a1ebbc87ad0fcb5cd9c877bab1d62cc950ed8346a6123bf970bd332988870c2",
    "builtin": false,
    "source": "http",
-   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/trufor.onnx"
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/trufor.onnx",
+   "vote": false
   }
  ]
 }

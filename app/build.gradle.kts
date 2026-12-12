@@ -7,14 +7,13 @@ plugins {
 android {
     namespace = "com.aidetector.offline"
     compileSdk = 34
-    buildToolsVersion = "34.0.0"
 
     defaultConfig {
         applicationId = "com.aidetector.offline"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.9"
+        versionCode = 20
+        versionName = "2.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

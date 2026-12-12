@@ -3,24 +3,15 @@ package com.aidetector.offline.core
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import android.content.Context
 import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.exp
 
-data class ModelOutput(
-    val modelId: String,
-    val aiProb: Float,
-    val probs: FloatArray,
-    val ms: Long,
-    val error: String? = null,
-) {
-    val ok get() = error == null
-}
-
 /**
  * ONNX Runtime 封装：按需加载、串行推理、失败可重试。
- * 会话常驻以减少重复加载，但总占用超过约 3.2GB 时按最近最少使用淘汰，
+ * 会话常驻以减少重复加载，但总占用超过预算时按最近最少使用淘汰，
  * 避免「对比」模式一次勾选全部模型把内存打满。
  */
 class OrtEngine(private val ctx: Context) {
@@ -32,8 +23,15 @@ class OrtEngine(private val ctx: Context) {
     private val sizes = HashMap<String, Long>()
     private val lastUsed = HashMap<String, Long>()
     private var totalBytes = 0L
-    /** TruFor 的 loc [1,1,512,512] 定位图，随 det 一并提取，零额外推理 */
-    private var truforLoc: FloatArray? = null
+
+    /** Mesmer 常驻会话占用的额度，由 ScanEngine 设置，用于从预算中扣除 */
+    @Volatile private var reservedBytes = 0L
+
+    /** TruFor 的异常定位图（softmax 通道 1）与官方 npz 的 conf / np++ 一并提取，零额外推理 */
+    @Volatile private var truforLoc: FloatArray? = null
+    @Volatile private var truforDet: Float? = null
+    @Volatile private var truforConfMean: Float? = null
+    @Volatile private var truforNpp: TruFor.NppStats? = null
 
     fun consumeTruforLoc(): FloatArray? {
         val v = truforLoc
@@ -41,8 +39,41 @@ class OrtEngine(private val ctx: Context) {
         return v
     }
 
+    fun consumeTruforDet(): Float? {
+        val v = truforDet
+        truforDet = null
+        return v
+    }
+
+    fun consumeTruforConfMean(): Float? {
+        val v = truforConfMean
+        truforConfMean = null
+        return v
+    }
+
+    fun consumeTruforNpp(): TruFor.NppStats? {
+        val v = truforNpp
+        truforNpp = null
+        return v
+    }
+
+    /** 进入取证模式前清空全部 TruFor 证据，防止跨图/跨模式残留 */
+    fun resetTrufor() {
+        truforLoc = null
+        truforDet = null
+        truforConfMean = null
+        truforNpp = null
+    }
+
     private companion object {
-        const val MEMORY_BUDGET = 3_200_000_000L   // 约 3.2GB，低于 6GB 设计上限
+        /** 约 2.8GB；ONNX 运行内存约为文件的 1.5 倍，按 1.5x 计入 */
+        const val MEMORY_BUDGET = 2_800_000_000L
+        const val RUNTIME_FACTOR = 1.5
+    }
+
+    fun setReserved(bytes: Long) {
+        reservedBytes = bytes.coerceAtLeast(0)
+        evictIfNeeded(0)
     }
 
     @Synchronized
@@ -57,13 +88,15 @@ class OrtEngine(private val ctx: Context) {
             require(f.exists()) { "模型文件缺失: ${spec.file}" }
             evictIfNeeded(spec.bytes)
             val opts = OrtSession.SessionOptions().apply {
+                // 多模型串行时不抢占核心，给 Mesmer 的并行段留出算力
                 setIntraOpNumThreads(4)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
             val s = env.createSession(f.absolutePath, opts)
             sessions[spec.id] = s
-            sizes[spec.id] = spec.bytes.coerceAtLeast(0)
-            totalBytes += spec.bytes.coerceAtLeast(0)
+            val cost = (spec.bytes * RUNTIME_FACTOR).toLong().coerceAtLeast(0)
+            sizes[spec.id] = cost
+            totalBytes += cost
             lastUsed[spec.id] = System.currentTimeMillis()
             lastError.remove(spec.id)
             s
@@ -76,8 +109,8 @@ class OrtEngine(private val ctx: Context) {
 
     /** 释放最久未用的会话，直到能容纳新模型 */
     private fun evictIfNeeded(incoming: Long) {
-        if (incoming <= 0) return
-        while (totalBytes + incoming > MEMORY_BUDGET && sessions.isNotEmpty()) {
+        val need = (incoming * RUNTIME_FACTOR).toLong()
+        while (totalBytes + need + reservedBytes > MEMORY_BUDGET && sessions.isNotEmpty()) {
             val victim = lastUsed.entries
                 .filter { it.key in sessions }
                 .minByOrNull { it.value }?.key ?: break
@@ -101,9 +134,29 @@ class OrtEngine(private val ctx: Context) {
             val shape = longArrayOf(1, 3, h.toLong(), w.toLong())
             OnnxTensor.createTensor(env, FloatBuffer.wrap(tensorData), shape).use { input ->
                 session.run(mapOf(spec.inputName to input)).use { res ->
-                    // TruFor 的第二个输出 loc 是像素级定位图，顺带提取
-                    if (spec.id == "trufor" && res.size() > 1) {
-                        truforLoc = flattenDeep(res.get(1).value)
+                    // TruFor：官方 forward 是 pred, conf, det, npp，必须按形状解码，
+                    // 不能假设第 0 个是 det、第 1 个是定位图
+                    if (spec.id == "trufor") {
+                        // 先清空上一条图的证据，避免推理失败时下游拿到旧值
+                        truforLoc = null; truforDet = null
+                        truforConfMean = null; truforNpp = null
+                        val outs = ArrayList<TruFor.Output>(res.size())
+                        for (i in 0 until res.size()) {
+                            val v = res.get(i)
+                            val shapeArr = (v.info as? TensorInfo)?.shape ?: LongArray(0)
+                            outs += TruFor.Output(shapeArr, flattenDeep(v.value))
+                        }
+                        val d = TruFor.decode(outs)
+                        truforLoc = d.loc
+                        truforDet = d.det
+                        truforConfMean = d.confMean
+                        truforNpp = if (d.hasNpp) TruFor.nppStats(d.npp!!, d.nppW, d.nppH) else null
+                        lastUsed[spec.id] = System.currentTimeMillis()
+                        return ModelOutput(
+                            spec.id, d.det, floatArrayOf(d.det, 1f - d.det),
+                            System.currentTimeMillis() - t0,
+                            if (!d.usable) "TruFor 输出结构不符（未找到 det 或异常图）" else null
+                        )
                     }
                     val raw = flatten(res.get(0).value)
                     val probs = when {

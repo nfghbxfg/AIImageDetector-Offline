@@ -62,10 +62,36 @@ object ImagePipeline {
     fun load(file: File, maxSide: Int = 2560): Bitmap {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, opts)
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) throw IllegalStateException("无法解析图片尺寸")
         var sample = 1
         while (max(opts.outWidth, opts.outHeight) / sample > maxSide) sample *= 2
-        return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: throw IllegalStateException("无法解码图片")
+        var bmp = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }) ?: throw IllegalStateException("无法解码图片")
+        // 文件路径同样要处理 EXIF 方向，否则 Mesmer 的裁剪窗口会落在错误位置
+        val matrix = runCatching {
+            when (ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+            )) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> Matrix().apply { postRotate(90f) }
+                ExifInterface.ORIENTATION_ROTATE_180 -> Matrix().apply { postRotate(180f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
+                ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply { postRotate(90f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply { postRotate(270f); postScale(-1f, 1f) }
+                else -> null
+            }
+        }.getOrNull()
+        if (matrix != null) {
+            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            if (rotated !== bmp) {
+                bmp.recycle()
+                bmp = rotated
+            }
+        }
+        return bmp
     }
 
     /**
@@ -74,53 +100,52 @@ object ImagePipeline {
      */
     fun toTensor(src: Bitmap, spec: ModelSpec, capLongest: Int = 0): FloatArray {
         var bmp: Bitmap = src
-        var owned: Bitmap? = null   // 由本函数创建、需要回收的中间位图
-
-        fun swap(newBmp: Bitmap) {
-            if (owned != null && owned !== newBmp && owned !== src) owned!!.recycle()
-            owned = if (newBmp !== src) newBmp else null
-            bmp = newBmp
-        }
-
         if (capLongest > 0 && max(src.width, src.height) > capLongest) {
             val s = capLongest.toFloat() / max(src.width, src.height)
-            swap(
-                Bitmap.createScaledBitmap(
-                    src,
-                    max(16, (src.width * s).roundToInt()),
-                    max(16, (src.height * s).roundToInt()),
-                    true
-                )
+            // cap 只发生在 NPR（动态尺寸），保持 Skia 双线性以贴近原始实现
+            bmp = Bitmap.createScaledBitmap(
+                src,
+                max(16, (src.width * s).roundToInt()),
+                max(16, (src.height * s).roundToInt()),
+                true
             )
         }
         val size = spec.inputSize
         val isDynamic = spec.id == "npr"
         val w: Int; val h: Int
+
+        // shortest_center_crop（PIL BICUBIC 同款核）与 stretch（双线性）都直接在
+        // 像素数组上完成，避免中间 Bitmap 的创建与回收
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        if (bmp !== src && !bmp.isRecycled) bmp.recycle()   // cap 产生的中间位图，像素已拷出
+        val pixels: IntArray
         when {
             isDynamic -> {
                 w = bmp.width; h = bmp.height
+                pixels = px
             }
             spec.resize == "shortest_center_crop" -> {
-                val s = size.toFloat() / min(bmp.width, bmp.height)
+                // 官方预处理是 Pillow BICUBIC；Skia 双线性会带来 0.02~0.1 的分数偏移
+                val s = size.toDouble() / min(bmp.width, bmp.height)
                 val nw = max(size, (bmp.width * s).roundToInt())
                 val nh = max(size, (bmp.height * s).roundToInt())
-                val scaled = Bitmap.createScaledBitmap(bmp, nw, nh, true)
+                val scaled = Resampler.resize(px, bmp.width, bmp.height, nw, nh, Resampler.Filter.BICUBIC)
                 val x = (nw - size) / 2; val y = (nh - size) / 2
-                val crop = Bitmap.createBitmap(scaled, x, y, size, size)
-                if (scaled !== crop && scaled !== bmp) scaled.recycle()
-                swap(crop)
-                w = size; h = size
+                val crop = IntArray(size * size)
+                for (yy in 0 until size) System.arraycopy(scaled, (y + yy) * nw + x, crop, yy * size, size)
+                pixels = crop; w = size; h = size
             }
             else -> {
-                if (bmp.width != size || bmp.height != size) {
-                    swap(Bitmap.createScaledBitmap(bmp, size, size, true))
+                pixels = if (bmp.width != size || bmp.height != size) {
+                    Resampler.resize(px, bmp.width, bmp.height, size, size, Resampler.Filter.BILINEAR)
+                } else {
+                    px
                 }
                 w = size; h = size
             }
         }
 
-        val pixels = IntArray(w * h)
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
         val out = FloatArray(3 * w * h)
         val plane = w * h
         val mean = spec.mean
@@ -134,7 +159,6 @@ object ImagePipeline {
             out[plane + i] = (g - mean[1]) / std[1]
             out[2 * plane + i] = (b - mean[2]) / std[2]
         }
-        if (owned != null && owned !== src) owned!!.recycle()
         return out
     }
 

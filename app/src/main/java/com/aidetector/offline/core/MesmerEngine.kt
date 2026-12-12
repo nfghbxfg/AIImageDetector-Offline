@@ -10,12 +10,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlinx.coroutines.async
-import kotlin.math.exp
-import kotlin.math.ln
+import kotlinx.coroutines.runBlocking
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * Mesmer AI Image Detector —— 双骨干五视图融合检测器。
@@ -25,8 +24,11 @@ import kotlin.math.sqrt
  *   mesmer_peg_a~d  PE-Core-G14-448，4-bit，448px，1 视图，四段串行
  *   mesmer_head     PE-G 线性头（mu|sd|w|b，fp32 LE，头在 ONNX 外计算）
  *
- * 融合：rank-normalise 两个 logit，0.6*PE-L + 0.4*PE-G，
- *       score >= 4.286 -> likely AI，>= 2.918 -> uncertain，否则 likely real。
+ * 与官方 inference.py 对齐的点：
+ *  - 视图：A=短边缩放到 336（BICUBIC）+ 中心裁；Bc=原生中心裁；spread 0/0.25/1
+ *  - PE-L 先把长边压到 1024（LANCZOS），PE-G 用未压缩原图
+ *  - 融合：rank-normalise 两个 logit，0.6*PE-L + 0.4*PE-G
+ *  - 头：clamp ±65000 -> fp16 -> 逐块 L2 -> 标准化 -> 线性
  */
 class MesmerEngine(private val ctx: Context) {
 
@@ -39,6 +41,9 @@ class MesmerEngine(private val ctx: Context) {
         val ms: Long,
         val loadMs: Long = 0,
         val error: String? = null,
+        /** 五个 PE-L 视图的 logit 极差，用于判断"局部与整体是否一致" */
+        val viewSpread: Float = 0f,
+        val viewLogits: FloatArray = FloatArray(0),
     ) {
         val ok get() = error == null
         /** 映射到 App 的 0..1 置信度：0.5=不确定线，0.9=AI 线 */
@@ -48,10 +53,12 @@ class MesmerEngine(private val ctx: Context) {
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     private val reg: ModelRegistry by lazy { ModelRegistry(ctx).apply { load() } }
     private val sessions = java.util.concurrent.ConcurrentHashMap<String, OrtSession>()
-    private var refPel: DoubleArray? = null
-    private var refPeg: DoubleArray? = null
-    private var thresholds: Pair<Double, Double>? = null   // (uncertain, ai)
-    private var head: Head? = null
+
+    @Volatile private var refPel: DoubleArray? = null
+    @Volatile private var refPeg: DoubleArray? = null
+    @Volatile private var thresholds: Pair<Double, Double>? = null
+    @Volatile private var head: Head? = null
+    @Volatile private var cropTh: Pair<Double, Double>? = null
 
     private data class Head(
         val mu: FloatArray, val sd: FloatArray, val w: FloatArray, val b: Float,
@@ -75,13 +82,24 @@ class MesmerEngine(private val ctx: Context) {
         private val COMPONENTS = listOf(ID_PEL, ID_A, ID_B, ID_C, ID_D, ID_HEAD)
         private const val W_PEL = 0.6
         private const val W_PEG = 0.4
+        private const val S_PEL = 336
+        private const val S_PEG = 448
+        /** 官方 FP16_MAX：clip 到 ±65000 再舍入到 fp16（见 Fp16.CLAMP） */
+        private const val CAP_PEL = 1024
+        /** 热力图窗口上限（官方 64；手机上 64 次 PE-L 太慢，采样 32 仍覆盖全图） */
+        private const val HEAT_MAX_CROPS = 32
+
+        /** 供单元测试直接校验网格（不构造 Engine） */
+        fun gridForTest(w: Int, h: Int, s: Int, minCrops: Int, maxCrops: Int, minStride: Int) =
+            mesmerGrid(w, h, s, minCrops, maxCrops, minStride)
+
     }
 
-    /** 全部组件是否就绪 */
+    /** 全部组件是否就绪（用已加载的注册表；旧实现在这里新建了未 load 的实例，恒为 false） */
     fun isReady(): Boolean {
         val dir = ModelRegistry.modelsDir(ctx)
         return COMPONENTS.all { id ->
-            val spec = ModelRegistry(ctx).get(id) ?: return false
+            val spec = reg.get(id) ?: return false
             File(dir, spec.file).let { it.exists() && it.length() > 1024 }
         }
     }
@@ -111,13 +129,7 @@ class MesmerEngine(private val ctx: Context) {
         }
     }
 
-    private fun sessionOptions(): OrtSession.SessionOptions =
-        OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(heavyIntra)
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        }
-
-    /** 并行加载全部 ONNX 会话（磁盘读 + 图优化并行），missing 为空则跳过 */
+    /** 并行加载全部 ONNX 会话（磁盘读 + 图优化并行） */
     @Synchronized
     private fun ensureSessions() {
         val missing = listOf(ID_PEL, ID_A, ID_B, ID_C, ID_D).filter { !sessions.containsKey(it) }
@@ -135,12 +147,11 @@ class MesmerEngine(private val ctx: Context) {
 
     /** 读取内置 fusion.json / policy.json */
     private fun ensureMeta() {
-        if (refPel == null) {
+        if (refPel == null || refPeg == null) {
             val f = org.json.JSONObject(ctx.assets.open("fusion.json").bufferedReader().use { it.readText() })
             val ref = f.getJSONObject("reference")
             val n = ref.getInt("n")
             fun arr(key: String) = DoubleArray(n) { ref.getJSONArray(key).getDouble(it) }
-            // fusion.json 里 reference 的键是 pel / peg，不是组件 id
             refPel = arr("pel")
             refPeg = arr("peg")
         }
@@ -148,13 +159,18 @@ class MesmerEngine(private val ctx: Context) {
             val p = org.json.JSONObject(ctx.assets.open("policy.json").bufferedReader().use { it.readText() })
             val th = p.getJSONObject("thresholds")
             thresholds = th.getDouble("uncertain_at_or_above") to th.getDouble("likely_ai_at_or_above")
+            val c = p.getJSONObject("heatmap").getJSONObject("crop_thresholds")
+            cropTh = c.getDouble("uncertain_at_or_above") to c.getDouble("likely_ai_at_or_above")
         }
         if (head == null) {
             val spec = reg.get(ID_HEAD) ?: throw IllegalStateException("清单缺少头文件")
             val f = File(ModelRegistry.modelsDir(ctx), spec.file)
+            if (!f.exists()) throw IllegalStateException("缺少头文件 ${spec.file}")
             val buf = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
             val dims = intArrayOf(1536, 1536, 1536, 1536, 1536, 1536, 1280)
             val total = dims.sum()
+            val need = (total * 3 + 1) * 4
+            if (buf.remaining() < need) throw IllegalStateException("头文件尺寸不足：${buf.remaining()}/$need")
             fun take(n: Int) = FloatArray(n) { buf.float }
             val mu = take(total); val sd = take(total); val w = take(total); val b = buf.float
             head = Head(mu, sd, w, b)
@@ -171,19 +187,21 @@ class MesmerEngine(private val ctx: Context) {
             val loadMs = System.currentTimeMillis() - tLoad0
             ensureMeta()
             val img = rgbPixels(src)
-            val pegView = resizeShortThenCrop(img, 448)
-            val pelSrc = capLongSide(img, 1024)
+            // PE-G：未压缩原图，短边缩放到 448 后中心裁
+            val pegView = resizeShortThenCrop(img, S_PEG)
+            // PE-L：长边压到 1024（LANCZOS），5 个视图都基于它
+            val pelSrc = capLongSide(img, CAP_PEL)
             val pelViews = arrayOf(
-                resizeShortThenCrop(pelSrc, 336),
-                nativeCentre(pelSrc, 336),
-                spreadCrop(pelSrc, 336, 0.0f),
-                spreadCrop(pelSrc, 336, 0.25f),
-                spreadCrop(pelSrc, 336, 1.0f),
+                resizeShortThenCrop(pelSrc, S_PEL),
+                nativeCentre(pelSrc, S_PEL),
+                spreadCrop(pelSrc, S_PEL, 0.0f),
+                spreadCrop(pelSrc, S_PEL, 0.25f),
+                spreadCrop(pelSrc, S_PEL, 1.0f),
             )
-            val pelLogit = scorePel(pelViews)
+            val (pelLogit, viewLogits) = scorePel(pelViews)
             val pegLogit = scorePeg(pegView)
-            val zp = rankNormalise(pelLogit.toDouble(), refPel!!)
-            val zg = rankNormalise(pegLogit.toDouble(), refPeg!!)
+            val zp = Fusion.rankNormalise(pelLogit.toDouble(), refPel!!)
+            val zg = Fusion.rankNormalise(pegLogit.toDouble(), refPeg!!)
             val score = ((W_PEL * zp + W_PEG * zg) / (W_PEL + W_PEG)).toFloat()
             val (tUnc, tAi) = thresholds!!
             val verdict = when {
@@ -192,13 +210,17 @@ class MesmerEngine(private val ctx: Context) {
                 else -> "likely_real"
             }
             // policy.display: 0.5 在不确定线，0.9 在 AI 线（仅展示用，非校准概率）
-            val x = (ln(9.0) * (score - tUnc) / (tAi - tUnc)).coerceIn(-60.0, 60.0)
-            val p = (1.0 / (1.0 + exp(-x))).toFloat()
-            Result(score, p, verdict, pelLogit, pegLogit, System.currentTimeMillis() - t0, loadMs)
+            val p = Fusion.displayP(score.toDouble(), tUnc, tAi).toFloat()
+            val spread = if (viewLogits.isEmpty()) 0f else
+                (viewLogits.maxOrNull() ?: 0f) - (viewLogits.minOrNull() ?: 0f)
+            Result(
+                score, p, verdict, pelLogit, pegLogit,
+                System.currentTimeMillis() - t0, loadMs,
+                viewSpread = spread, viewLogits = viewLogits,
+            )
         } catch (t: Throwable) {
             Result(0f, 0f, "error", 0f, 0f, System.currentTimeMillis() - t0, 0, t.message ?: "Mesmer 推理失败")
         }
-        // 会话保留（连续检测免重复加载）；由 ScanEngine 在切换到其他模式时释放
     }
 
     // ---------------------------------------------------------------- 图像视图
@@ -213,25 +235,26 @@ class MesmerEngine(private val ctx: Context) {
         return Img(px, w, h)
     }
 
+    /** 长边压到 maxSide（Pillow LANCZOS） */
     private fun capLongSide(src: Img, maxSide: Int): Img {
         if (maxSide <= 0 || max(src.w, src.h) <= maxSide) return src
-        val k = maxSide.toFloat() / max(src.w, src.h)
+        val k = maxSide.toDouble() / max(src.w, src.h)
         val nw: Int; val nh: Int
         if (src.w >= src.h) { nw = maxSide; nh = max(1, (src.h * k).roundToInt()) }
         else { nw = max(1, (src.w * k).roundToInt()); nh = maxSide }
-        return Img(resizeBilinear(src.data, src.w, src.h, nw, nh), nw, nh)
+        return Img(Resampler.resize(src.data, src.w, src.h, nw, nh, Resampler.Filter.LANCZOS), nw, nh)
     }
 
-    /** 短边 -> S，中心 SxS 裁剪 */
+    /** 视图 A：短边 -> S（Pillow BICUBIC），中心 SxS 裁剪 */
     private fun resizeShortThenCrop(src: Img, S: Int): IntArray {
-        val s = S.toFloat() / min(src.w, src.h)
+        val s = S.toDouble() / min(src.w, src.h)
         val nw = max(S, (src.w * s).roundToInt())
         val nh = max(S, (src.h * s).roundToInt())
-        val scaled = Img(resizeBilinear(src.data, src.w, src.h, nw, nh), nw, nh)
-        return cropSquare(scaled, S, (nw - S) / 2, (nh - S) / 2)
+        val scaled = Resampler.resize(src.data, src.w, src.h, nw, nh, Resampler.Filter.BICUBIC)
+        return cropSquare(Img(scaled, nw, nh), S, (nw - S) / 2, (nh - S) / 2)
     }
 
-    /** 原生像素中心裁剪；短边不足 S 时先放大 */
+    /** 视图 Bc：原生像素中心裁剪；短边不足 S 时先放大 */
     private fun nativeCentre(src: Img, S: Int): IntArray {
         val base = upscaleShort(src, S)
         return cropSquare(base, S, (base.w - S) / 2, (base.h - S) / 2)
@@ -248,10 +271,10 @@ class MesmerEngine(private val ctx: Context) {
 
     private fun upscaleShort(src: Img, S: Int): Img {
         if (min(src.w, src.h) >= S) return src
-        val s = S.toFloat() / min(src.w, src.h)
+        val s = S.toDouble() / min(src.w, src.h)
         val nw = max(S, (src.w * s).roundToInt())
         val nh = max(S, (src.h * s).roundToInt())
-        return Img(resizeBilinear(src.data, src.w, src.h, nw, nh), nw, nh)
+        return Img(Resampler.resize(src.data, src.w, src.h, nw, nh, Resampler.Filter.BICUBIC), nw, nh)
     }
 
     private fun cropSquare(src: Img, S: Int, x0: Int, y0: Int): IntArray {
@@ -260,32 +283,6 @@ class MesmerEngine(private val ctx: Context) {
             System.arraycopy(src.data, (y0 + y) * src.w + x0, out, y * S, S)
         }
         return out
-    }
-
-    /** 双线性缩放（官方为 Pillow bicubic，此处为近似实现） */
-    private fun resizeBilinear(src: IntArray, w: Int, h: Int, nw: Int, nh: Int): IntArray {
-        val out = IntArray(nw * nh)
-        val sx = w.toFloat() / nw; val sy = h.toFloat() / nh
-        for (y in 0 until nh) {
-            val fy = (y + 0.5f) * sy - 0.5f
-            val y0 = fy.toInt().coerceIn(0, h - 1); val y1 = min(h - 1, y0 + 1); val wy = (fy - y0).coerceIn(0f, 1f)
-            val row0 = y0 * w; val row1 = y1 * w
-            for (x in 0 until nw) {
-                val fx = (x + 0.5f) * sx - 0.5f
-                val x0 = fx.toInt().coerceIn(0, w - 1); val x1 = min(w - 1, x0 + 1); val wx = (fx - x0).coerceIn(0f, 1f)
-                val a = lerpRgb(src[row0 + x0], src[row0 + x1], wx)
-                val b = lerpRgb(src[row1 + x0], src[row1 + x1], wx)
-                out[y * nw + x] = lerpRgb(a, b, wy)
-            }
-        }
-        return out
-    }
-
-    private fun lerpRgb(a: Int, b: Int, t: Float): Int {
-        fun ch(v: Int, sh: Int) = (v shr sh) and 0xFF
-        fun mix(sa: Int, sb: Int) = (sa + (sb - sa) * t).roundToInt().coerceIn(0, 255)
-        return (mix(ch(a, 16), ch(b, 16)) shl 16) or
-                (mix(ch(a, 8), ch(b, 8)) shl 8) or mix(ch(a, 0), ch(b, 0))
     }
 
     /** packed ARGB -> NCHW float，通道序 RGB，(x/255-0.5)/0.5 */
@@ -303,20 +300,22 @@ class MesmerEngine(private val ctx: Context) {
 
     // ---------------------------------------------------------------- 成员推理
 
-    /** PE-L：5 个 336 视图一次批量推理，取 logit 平均 */
-    private fun scorePel(views: Array<IntArray>): Float {
+    /** PE-L：5 个 336 视图一次批量推理，返回平均 logit 与 5 个视图的 logit */
+    private fun scorePel(views: Array<IntArray>): Pair<Float, FloatArray> {
         val session = loadSession(ID_PEL)
         val n = views.size
-        val plane = 3 * 336 * 336
+        val plane = 3 * S_PEL * S_PEL
         val data = FloatArray(n * plane)
         for ((i, v) in views.withIndex()) {
-            System.arraycopy(toTensor(v, 336), 0, data, i * plane, plane)
+            System.arraycopy(toTensor(v, S_PEL), 0, data, i * plane, plane)
         }
-        return OnnxTensor.createTensor(env, FloatBuffer.wrap(data), longArrayOf(n.toLong(), 3, 336, 336)).use { t ->
-            session.run(mapOf("pixels" to t)).use { res ->
+        return OnnxTensor.createTensor(
+            env, FloatBuffer.wrap(data), longArrayOf(n.toLong(), 3, S_PEL.toLong(), S_PEL.toLong())
+        ).use { t ->
+            session.run(mapOf(session.inputNames.first() to t)).use { res ->
                 val raw = flattenN(res.get(0).value)
                 if (raw.size != n) throw IllegalStateException("PE-L 输出数量异常：${raw.size}/${n}")
-                raw.sum() / n
+                raw.sum() / n to raw
             }
         }
     }
@@ -325,9 +324,11 @@ class MesmerEngine(private val ctx: Context) {
     private fun scorePeg(view: IntArray): Float {
         val a = loadSession(ID_A); val b = loadSession(ID_B)
         val c = loadSession(ID_C); val d = loadSession(ID_D)
-        val data = toTensor(view, 448)
-        val tokens = OnnxTensor.createTensor(env, FloatBuffer.wrap(data), longArrayOf(1, 3, 448, 448)).use { p ->
-            a.run(mapOf("pixels" to p)).use { ra ->
+        val data = toTensor(view, S_PEG)
+        val tokens = OnnxTensor.createTensor(
+            env, FloatBuffer.wrap(data), longArrayOf(1, 3, S_PEG.toLong(), S_PEG.toLong())
+        ).use { p ->
+            a.run(mapOf(nameOf(a, "pixels") to p)).use { ra ->
                 flattenN(ra.get(0).value).also {
                     if (it.size != 1024 * 1536) throw IllegalStateException("PE-G x 尺寸异常：${it.size}")
                 }
@@ -335,16 +336,17 @@ class MesmerEngine(private val ctx: Context) {
         }
         return OnnxTensor.createTensor(env, FloatBuffer.wrap(tokens), longArrayOf(1, 1024, 1536)).use { xt ->
             // b/c/d 都只依赖 x，可三路并行；b/c 的第 1 输出才是统计 s25/s38
+            val xName = nameOf(b, "x")
             if (bcdParallel) {
-                kotlinx.coroutines.runBlocking {
+                runBlocking {
                     val f25 = async(kotlinx.coroutines.Dispatchers.Default) {
-                        b.run(mapOf("x" to xt)).use { rb -> flattenN(rb.get(1).value) }
+                        b.run(mapOf(xName to xt)).use { rb -> flattenN(rb.get(1).value) }
                     }
                     val f38 = async(kotlinx.coroutines.Dispatchers.Default) {
-                        c.run(mapOf("x" to xt)).use { rc -> flattenN(rc.get(1).value) }
+                        c.run(mapOf(nameOf(c, "x") to xt)).use { rc -> flattenN(rc.get(1).value) }
                     }
                     val fd = async(kotlinx.coroutines.Dispatchers.Default) {
-                        d.run(mapOf("x" to xt)).use { rd ->
+                        d.run(mapOf(nameOf(d, "x") to xt)).use { rd ->
                             Pair(flattenN(rd.get(0).value), flattenN(rd.get(1).value))
                         }
                     }
@@ -352,9 +354,9 @@ class MesmerEngine(private val ctx: Context) {
                     pegLogit(s25, s38, tail.first, tail.second)
                 }
             } else {
-                val s25 = b.run(mapOf("x" to xt)).use { rb -> flattenN(rb.get(1).value) }
-                val s38 = c.run(mapOf("x" to xt)).use { rc -> flattenN(rc.get(1).value) }
-                val tail = d.run(mapOf("x" to xt)).use { rd ->
+                val s25 = b.run(mapOf(xName to xt)).use { rb -> flattenN(rb.get(1).value) }
+                val s38 = c.run(mapOf(nameOf(c, "x") to xt)).use { rc -> flattenN(rc.get(1).value) }
+                val tail = d.run(mapOf(nameOf(d, "x") to xt)).use { rd ->
                     Pair(flattenN(rd.get(0).value), flattenN(rd.get(1).value))
                 }
                 pegLogit(s25, s38, tail.first, tail.second)
@@ -362,77 +364,48 @@ class MesmerEngine(private val ctx: Context) {
         }
     }
 
+    /** ONNX 输入名不写死：优先常见名，最后取第一个 */
+    private fun nameOf(session: OrtSession, preferred: String): String {
+        val names = session.inputNames
+        if (preferred in names) return preferred
+        for (c in listOf("x", "pixels", "input", "image")) if (c in names) return c
+        return names.first()
+    }
+
     /** 头：fp16 round + 按 dims 分块 L2 归一 + 标准化 + 线性 */
     private fun pegLogit(s25: FloatArray, s38: FloatArray, s50: FloatArray, pooled: FloatArray): Float {
-        // 顺序：[s25(3072), s38(3072), s50(3072), pooled(1280)] -> 7 块 = [1536]*6 + [1280]
+        val dims = intArrayOf(1536, 1536, 1536, 1536, 1536, 1536, 1280)
         val joined = FloatArray(s25.size + s38.size + s50.size + pooled.size)
+        if (joined.size != dims.sum()) {
+            throw IllegalStateException("PE-G 特征维度异常：${joined.size}/${dims.sum()}")
+        }
         System.arraycopy(s25, 0, joined, 0, s25.size)
         System.arraycopy(s38, 0, joined, s25.size, s38.size)
         System.arraycopy(s50, 0, joined, s25.size + s38.size, s50.size)
         System.arraycopy(pooled, 0, joined, s25.size + s38.size + s50.size, pooled.size)
-        val dims = intArrayOf(1536, 1536, 1536, 1536, 1536, 1536, 1280)
         val h = head!!
+        if (joined.size != h.w.size) {
+            throw IllegalStateException("PE-G 头维度不符：特征 ${joined.size} vs 权重 ${h.w.size}")
+        }
         val x = FloatArray(joined.size)
         var off = 0
         for (d in dims) {
             var norm = 0.0
             for (i in 0 until d) {
-                val v = roundFp16(joined[off + i].coerceIn(-65504f, 65504f))
+                // 先 clamp 再舍入，与官方 clamp(-65000, 65000).half() 一致
+                val v = Fp16.round(joined[off + i])   // Fp16.round 内部已按官方 clamp ±65000
                 x[off + i] = v
                 norm += v.toDouble() * v
             }
-            val inv = 1.0 / sqrt(norm).coerceAtLeast(1e-12)
+            val inv = 1.0 / kotlin.math.sqrt(norm).coerceAtLeast(1e-12)
             for (i in 0 until d) x[off + i] = (x[off + i] * inv).toFloat()
             off += d
-        }
-        if (x.size != h.w.size) {
-            throw IllegalStateException("PE-G 头维度不符：特征 ${x.size} vs 权重 ${h.w.size}")
         }
         var dot = h.b.toDouble()
         for (i in x.indices) dot += ((x[i] - h.mu[i]) / h.sd[i]) * h.w[i]
         return dot.toFloat()
     }
 
-    /** 正确地把 fp32 舍入到 fp16 精度再转回 fp32（库中没有 fp16 类型时的位级实现） */
-    private fun roundFp16(v: Float): Float {
-        if (v.isNaN()) return 0f
-        if (v >= 65504f) return 65504f
-        if (v <= -65504f) return -65504f
-        val bits = java.lang.Float.floatToRawIntBits(v)
-        val sign = (bits ushr 16) and 0x8000
-        val e = ((bits ushr 23) and 0xFF) - 127 + 15
-        val mant = bits and 0x7FFFFF
-        val hb = when {
-            e <= 0 -> {
-                if (e < -10) sign
-                else {
-                    val m = (mant or 0x800000) ushr (14 - e)
-                    sign or ((m + 0x1000) ushr 13)
-                }
-            }
-            e >= 31 -> sign or 0x7C00
-            else -> {
-                val m = mant ushr 13
-                val r = mant and 0x1FFF
-                val rounded = if (r > 0x1000 || (r == 0x1000 && (m and 1) == 1)) m + 1 else m
-                if (rounded == 0x400) sign or ((e + 1) shl 10) else sign or (e shl 10) or rounded
-            }
-        }
-        // fp16 位 -> fp32 位
-        val hs = (hb and 0x8000) shl 16
-        val he = (hb shr 10) and 0x1F
-        val hm = hb and 0x3FF
-        val fb = when {
-            he == 0 -> if (hm == 0) hs else {
-                var m = hm; var ex = -1
-                while (m < 0x400) { m = m shl 1; ex-- }
-                hs or ((ex + 127) shl 23) or ((m - 0x400) shl 13)
-            }
-            he == 31 -> hs or 0x7F800000.toInt() or (hm shl 13)
-            else -> hs or ((he - 15 + 127) shl 23) or (hm shl 13)
-        }
-        return java.lang.Float.intBitsToFloat(fb)
-    }
 
     /** 任意嵌套 FloatArray 展平（两遍法，避免 ArrayList 装箱） */
     private fun flattenN(v: Any?): FloatArray {
@@ -456,92 +429,51 @@ class MesmerEngine(private val ctx: Context) {
 
     // ---------------------------------------------------------------- 融合
 
-    /** rank-normalise：logit(u) + 1e-3 * (x - median)/IQR */
-    private fun rankNormalise(value: Double, ref: DoubleArray): Double {
-        var lo = 0; var hi = ref.size
-        while (lo < hi) { val mid = (lo + hi) ushr 1; if (ref[mid] < value) lo = mid + 1 else hi = mid }
-        val left = lo
-        lo = 0; hi = ref.size
-        while (lo < hi) { val mid = (lo + hi) ushr 1; if (ref[mid] <= value) lo = mid + 1 else hi = mid }
-        val right = lo
-        val n = ref.size
-        var u = ((left + right) / 2.0 + 0.5) / (n + 1)
-        u = u.coerceIn(0.5 / (n + 1), 1 - 0.5 / (n + 1))
-        val median = ref[n / 2]
-        val q1 = ref[n / 4]; val q3 = ref[n * 3 / 4]
-        val iqr = max(q3 - q1, 1e-12)
-        return ln(u / (1 - u)) + 1e-3 * (value - median) / iqr
-    }
-
-    // ---------------------------------------------------------------- 张量扁平化
-
-    // ---------------------------------------------------------------- 局部热点（policy.heatmap，实验性）
+    // ---------------------------------------------------------------- 局部热点
 
     data class HeatmapResult(
-        val tiles: List<TileScore>,      // 原图坐标
+        val boxes: List<HotspotBox>,       // 只含达到单窗口 AI 线的窗口
+        val tiles: List<TileScore>,        // 全部窗口（原图坐标）
         val evidence: List<EvidenceItem>,
         val cropCount: Int,
         val hotCount: Int,
         val uncertainCount: Int,
+        val summary: Classifier.Tiles?,
     )
 
-    /** PE-L 单窗口阈值（policy.heatmap.crop_thresholds，0.1% / 1% 误报线） */
-    private var cropTh: Pair<Double, Double>? = null
-
-    private fun ensureCropThresholds() {
-        if (cropTh == null) {
-            val p = org.json.JSONObject(ctx.assets.open("policy.json").bufferedReader().use { it.readText() })
-            val c = p.getJSONObject("heatmap").getJSONObject("crop_thresholds")
-            cropTh = c.getDouble("uncertain_at_or_above") to c.getDouble("likely_ai_at_or_above")
-        }
-    }
-
     /**
-     * 局部热点：native 336 窗口滑过原图（cap 1024），重叠约 0.5，
-     * 数量收敛到 [16, 64]，批量 32 推理；结果不影响整图分数与结论。
+     * 局部热点：与官方 heatmap 相同的网格（min 16 / max 32 个窗口，均匀铺满），
+     * 每个窗口按 PE-L 的 native 336 裁剪单独打分，只把越过单窗口 AI 线的窗口作为红框。
+     * 旧实现把全部窗口都当热点画出来，真实照片上会满屏红框。
      */
     @Synchronized
-    fun heatmap(src: Bitmap): HeatmapResult {
+    fun heatmap(src: Bitmap, maxCrops: Int = HEAT_MAX_CROPS): HeatmapResult {
         ensureSessions()
         ensureMeta()
-        ensureCropThresholds()
         val img = rgbPixels(src)
-        val capped = capLongSide(img, 1024)
-        val base = upscaleShort(capped, 336)          // 短边不足 336 时放大，保证窗口可取
-        val S = 336
-        // 网格：重叠约 0.5（步长 S/2），数量收敛到 [16, 64]，步长下限 24
-        var stride = (S * 0.5f).roundToInt().coerceAtLeast(24)
-        fun count(st: Int): Int {
-            val nx = if (base.w <= S) 1
-                     else (0..(base.w - S) step st).toList().let { it + listOf(base.w - S) }.distinct().size
-            val ny = if (base.h <= S) 1
-                     else (0..(base.h - S) step st).toList().let { it + listOf(base.h - S) }.distinct().size
-            return nx * ny
-        }
-        var c = count(stride)
-        var guard = 0
-        while (c > 16 && guard++ < 100) { stride += 24; c = count(stride) }
-        while (c < 16 && stride > 24 && guard++ < 100) { stride -= 24; c = count(stride) }
-        val xs = if (base.w <= S) listOf(0)
-                 else (0..(base.w - S) step stride).toList().let { it + listOf(base.w - S) }.distinct()
-        val ys = if (base.h <= S) listOf(0)
-                 else (0..(base.h - S) step stride).toList().let { it + listOf(base.h - S) }.distinct()
+        val capped = capLongSide(img, CAP_PEL)
+        val base = upscaleShort(capped, S_PEL)
+        val S = S_PEL
+        val W = base.w; val H = base.h
+
+        val (xs, ys) = mesmerGrid(W, H, S, 16, maxCrops.coerceIn(16, 64), 24)
         val crops = ys.flatMap { y -> xs.map { x -> Triple(x, y, cropSquare(base, S, x, y)) } }
 
-        // 批量推理（每批 32）
         val scores = FloatArray(crops.size)
         var done = 0
-        val batch = 32
         val session = loadSession(ID_PEL)
-        crops.chunked(batch).forEach { chunk ->
+        val inName = session.inputNames.first()
+        crops.chunked(16).forEach { chunk ->
             val n = chunk.size
             val plane = 3 * S * S
             val data = FloatArray(n * plane)
             chunk.forEachIndexed { i, crop ->
                 System.arraycopy(toTensor(crop.third, S), 0, data, i * plane, plane)
             }
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(data), longArrayOf(n.toLong(), 3, S.toLong(), S.toLong())).use { t ->
-                session.run(mapOf("pixels" to t)).use { res ->
+            OnnxTensor.createTensor(
+                env, FloatBuffer.wrap(data), longArrayOf(n.toLong(), 3, S.toLong(), S.toLong())
+            ).use { t ->
+                session.run(mapOf(inName to t)).use { res ->
                     val raw = flattenN(res.get(0).value)
                     if (raw.size != n) throw IllegalStateException("热点输出数量异常：${raw.size}/${n}")
                     System.arraycopy(raw, 0, scores, done, n)
@@ -550,40 +482,80 @@ class MesmerEngine(private val ctx: Context) {
             }
         }
 
-        // 分类与证据
+        // 坐标以 base 为基准映射回原图（旧实现用 capped，短边放大时框会偏）
         val (tUnc, tAi) = cropTh!!
-        val sx = img.w.toFloat() / capped.w
-        val sy = img.h.toFloat() / capped.h
+        val sx = base.w.toFloat() / img.w
+        val sy = base.h.toFloat() / img.h
         val tiles = ArrayList<TileScore>(crops.size)
+        val boxes = ArrayList<HotspotBox>()
         var hot = 0; var unc = 0
         crops.forEachIndexed { i, (x, y, _) ->
             val sc = scores[i]
-            if (sc >= tAi) hot++ else if (sc >= tUnc) unc++
-            tiles += TileScore(
-                android.graphics.Rect(
-                    (x * sx).roundToInt(), (y * sy).roundToInt(),
-                    ((x + S) * sx).roundToInt(), ((y + S) * sy).roundToInt()
-                ),
-                sc
+            val rect = android.graphics.Rect(
+                (x / sx).roundToInt().coerceIn(0, img.w),
+                (y / sy).roundToInt().coerceIn(0, img.h),
+                ((x + S) / sx).roundToInt().coerceIn(0, img.w),
+                ((y + S) / sy).roundToInt().coerceIn(0, img.h),
             )
+            tiles += TileScore(rect, sc)
+            if (sc >= tAi) { hot++; boxes += HotspotBox(rect, sc, "mesmer") }
+            else if (sc >= tUnc) unc++
         }
+        boxes.sortByDescending { it.score }
+
+        val summary = Classifier.tilesFrom(scores.toList())
         val evidence = mutableListOf<EvidenceItem>()
+        val frac = if (crops.isEmpty()) 0f else hot.toFloat() / crops.size
         evidence += EvidenceItem(
-            "局部热点（实验性）",
-            "${crops.size} 个窗口中 $hot 处疑似 AI、$unc 处处于不确定带；可疑区域已在图中用红框标出，不影响整图分数与结论",
+            "局部热点",
+            "${crops.size} 个 336px 窗口中 $hot 处越过单窗口 AI 线（frac_likely_ai ${"%.2f".format(frac)}）、" +
+                    "$unc 处处于不确定带" +
+                    if (hot > 0) "；红框为疑似生成区域，不影响整图分数与结论" else "",
             hot > 0
         )
         if (hot == 0) {
-            evidence += EvidenceItem("无局部热点", "所有窗口都低于单窗口 AI 线（可能整图一致真实，或生成区域不在常见窗口内）", false)
+            evidence += EvidenceItem(
+                "无局部热点",
+                "所有窗口都低于单窗口 AI 线（可能整图一致真实，或生成区域恰好落在窗口之外）",
+                false
+            )
         }
-        return HeatmapResult(tiles, evidence, crops.size, hot, unc)
+        return HeatmapResult(boxes, tiles, evidence, crops.size, hot, unc, summary)
     }
-
-    private fun fmt2(v: Float) = String.format("%.2f", v)
 
     fun releaseAll() {
         sessions.values.forEach { runCatching { it.close() } }
         sessions.clear()
         head = null
     }
+
+    /** Mesmer 会话常驻占用（文件大小近似），供 OrtEngine 的内存预算扣除 */
+    fun residentBytes(): Long = COMPONENTS.sumOf { id ->
+        reg.get(id)?.bytes ?: 0L
+    }
+}
+
+/**
+ * 官方 grid：均匀铺满的 nx × ny（不是"步长累加 + 补边"），
+ * 先按 overlap 估算，再在 [minCrops, maxCrops] 内增减。
+ */
+internal fun mesmerGrid(W: Int, H: Int, S: Int, minCrops: Int, maxCrops: Int, minStride: Int): Pair<List<Int>, List<Int>> {
+    val step = S * 0.5
+    var nx = if (W <= S) 1 else ceil((W - S) / step).toInt() + 1
+    var ny = if (H <= S) 1 else ceil((H - S) / step).toInt() + 1
+    nx = nx.coerceAtLeast(1); ny = ny.coerceAtLeast(1)
+    val mx = max(nx, max(0, W - S) / minStride + 1)
+    val my = max(ny, max(0, H - S) / minStride + 1)
+    var guard = 0
+    while (nx * ny < minCrops && (nx < mx || ny < my) && guard++ < 256) {
+        if (((W - S).toDouble() / nx >= (H - S).toDouble() / ny && nx < mx) || ny >= my) nx++ else ny++
+    }
+    while (nx * ny > maxCrops && guard++ < 256) {
+        if (nx >= ny) { if (nx > 1) nx-- else ny-- } else { if (ny > 1) ny-- else nx-- }
+    }
+    val xs = if (nx > 1) (0 until nx).map { (it * (W - S).toDouble() / (nx - 1)).roundToInt() }
+    else listOf(max(0, (W - S) / 2))
+    val ys = if (ny > 1) (0 until ny).map { (it * (H - S).toDouble() / (ny - 1)).roundToInt() }
+    else listOf(max(0, (H - S) / 2))
+    return xs to ys
 }

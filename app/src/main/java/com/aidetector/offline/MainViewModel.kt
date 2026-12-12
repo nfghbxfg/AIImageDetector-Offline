@@ -37,6 +37,8 @@ data class UiState(
     val message: String? = null,
     val downloads: Map<String, Float> = emptyMap(),   // id -> 0..1
     val importing: Boolean = false,
+    /** 文件元数据中的 AI 生成声明（C2PA/IPTC/XMP），信息性证据 */
+    val metaEvidence: List<EvidenceItem> = emptyList(),
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -92,7 +94,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val bmp = withContext(Dispatchers.IO) { ImagePipeline.load(ctx, uri) }
                 val name = queryName(uri)
-                _state.value = _state.value.copy(image = bmp, imageName = name, result = null)
+                val size = querySize(uri)
+                val meta = scanMetaStream({ off, len -> readUriRange(uri, off, len) }, size)
+                _state.value = _state.value.copy(image = bmp, imageName = name, result = null, metaEvidence = meta)
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(message = "图片读取失败：${t.message}")
             }
@@ -104,10 +108,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val bmp = withContext(Dispatchers.IO) { ImagePipeline.load(f) }
-                _state.value = _state.value.copy(image = bmp, imageName = f.name, result = null)
+                val meta = scanMetaStream({ off, len -> readFileRange(f, off, len) }, f.length())
+                _state.value = _state.value.copy(image = bmp, imageName = f.name, result = null, metaEvidence = meta)
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(message = "图片读取失败：${t.message}")
             }
+        }
+    }
+
+    /**
+     * 元数据 AI 声明扫描（C2PA/JUMBF/IPTC DigitalSourceType/XMP/生成器署名）。
+     * 只作信息性证据：声明可被剥离或伪造，缺失也不代表真实。
+     */
+    private suspend fun scanMetaStream(read: (Long, Int) -> ByteArray, totalSize: Long): List<EvidenceItem> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val r = Metadata.scanStream(read, totalSize)
+                if (!r.found) emptyList()
+                // found 时 summarize 必非空
+                else listOf(EvidenceItem("元数据声明", Metadata.summarize(r) ?: "", true))
+            }.getOrDefault(emptyList())
+        }
+
+    /** 分块读取（头 4MB + 尾 1MB 窗口由 Metadata 定义；此处整读上限 12MB） */
+    private fun readUriRange(uri: Uri, offset: Long, length: Int): ByteArray {
+        ctx.contentResolver.openInputStream(uri)?.use { ins ->
+            if (offset > 0) skipFully(ins, offset)
+            return readUpTo(ins, length)
+        } ?: return ByteArray(0)
+    }
+
+    private fun readFileRange(f: File, offset: Long, length: Int): ByteArray =
+        f.inputStream().use { ins ->
+            if (offset > 0) skipFully(ins, offset)
+            readUpTo(ins, length)
+        }
+
+    private fun readUpTo(ins: java.io.InputStream, max: Int): ByteArray {
+        val buf = ByteArray(max)
+        var off = 0
+        while (off < buf.size) {
+            val n = ins.read(buf, off, buf.size - off)
+            if (n < 0) break
+            off += n
+        }
+        return if (off == buf.size) buf else buf.copyOf(off)
+    }
+
+    private fun skipFully(ins: java.io.InputStream, n: Long) {
+        var remain = n
+        val scratch = ByteArray(64 * 1024)
+        while (remain > 0) {
+            val skipped = ins.skip(remain)
+            if (skipped > 0) { remain -= skipped; continue }
+            // skip 返回 0 时退化为读丢弃
+            val chunk = minOf(scratch.size.toLong(), remain).toInt()
+            val got = ins.read(scratch, 0, chunk)
+            if (got < 0) break
+            remain -= got
         }
     }
 
@@ -123,12 +181,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
+        val mode = s.mode
+        val name = s.imageName
         viewModelScope.launch {
             _state.value = _state.value.copy(scanning = true, scanStep = "准备中", result = null)
             try {
-                val res = scanEngine.scan(s.mode, bmp) { name, i, n ->
-                    _state.value = _state.value.copy(scanStep = "$name ($i/$n)")
-                }
+                val metaEv = _state.value.metaEvidence
+                val res = scanEngine.scan(
+                    mode, bmp,
+                    onStep = { step, i, n -> _state.value = _state.value.copy(scanStep = "$step ($i/$n)") },
+                    metaEvidence = metaEv,
+                )
                 val id = history.newId()
                 // 历史写盘失败不应吞掉本次检测结果
                 val hist = runCatching {
@@ -136,8 +199,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         history.saveThumb(id, bmp)
                         history.add(
                             HistoryEntry(
-                                id = id, time = System.currentTimeMillis(), fileName = s.imageName,
-                                mode = s.mode.cn, verdict = res.decision.verdict.cn,
+                                id = id, time = System.currentTimeMillis(), fileName = name,
+                                mode = mode.cn, verdict = res.decision.verdict.cn,
                                 tier = res.decision.tier.cn, label = res.decision.label.cn,
                                 detail = res.decision.headlineDetail, scores = res.decision.scores,
                             )
@@ -149,24 +212,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     scanning = false, result = res, history = hist, scanStep = ""
                 )
                 // Mesmer 局部热点异步补齐：先出结论，再在图中画框
-                if (res.boxesPending && s.mode == ScanMode.MESMER) {
+                if (res.boxesPending && mode == ScanMode.MESMER) {
                     viewModelScope.launch {
                         val r = runCatching { scanEngine.mesmerHotspots(bmp) }.getOrNull()
-                        if (r != null) {
-                            val cur = _state.value.result ?: return@launch
-                            _state.value = _state.value.copy(
-                                result = cur.copy(
-                                    boxes = r.first,
-                                    boxesPending = false,
-                                    forensics = cur.forensics + r.second,
-                                )
-                            )
-                        } else {
-                            val cur = _state.value.result
-                            if (cur != null) _state.value = _state.value.copy(
-                                result = cur.copy(boxesPending = false)
-                            )
+                        val cur = _state.value.result ?: return@launch
+                        if (r == null) {
+                            _state.value = _state.value.copy(result = cur.copy(boxesPending = false))
+                            return@launch
                         }
+                        val (boxes, ev, summary) = r
+                        _state.value = _state.value.copy(
+                            result = cur.copy(
+                                boxes = boxes,
+                                boxesPending = false,
+                                forensics = cur.forensics + ev,
+                                decision = refineLabel(cur.decision, summary),
+                            )
+                        )
                     }
                 }
             } catch (t: Throwable) {
@@ -175,6 +237,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    /**
+     * 异步热点完成后补一次分类：只在原结论为"类型未定"且热点呈"局部高、整体不高"时升级为局部重绘。
+     * 不改变方向（verdict/tier），避免结论在用户眼前跳动。
+     */
+    private fun refineLabel(d: Decision, tiles: Classifier.Tiles?): Decision {
+        if (d.label != SubLabel.UNKNOWN || tiles == null || !tiles.usable) return d
+        val primary = d.scores["mesmer"] ?: 0f
+        val s = Classifier.Signals(primary = primary, tiles = tiles)
+        if (!s.localOnly) return d
+        return d.copy(
+            label = SubLabel.INPAINT,
+            evidence = d.evidence + EvidenceItem(
+                "分类更新",
+                "局部热点显示少数窗口明显偏高、整体分数不高，归为「AI 局部重绘」",
+                true
+            )
+        )
     }
 
     fun toggleCompare(id: String) {
@@ -200,7 +281,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val spec = registry.get(id) ?: return@forEachIndexed
                     _state.value = _state.value.copy(scanStep = "${spec.name} (${i + 1}/${s.compareSelected.size})")
                     val cap = if (id == "npr") 1280 else 0
-                    outs += ort.run(spec, bmp, cap)
+                    val out = ort.run(spec, bmp, cap)
+                    // 对比页也给出 AI 方向分，否则反向模型会看起来"总说真"；
+                    // 统一走 Consensus.orient，避免压扁多类 probs（3 类模型的归因依赖原索引）
+                    outs += Consensus.orient(spec, out)
                 }
                 _state.value = _state.value.copy(scanning = false, compareResults = outs, scanStep = "")
             } catch (t: Throwable) {
@@ -344,6 +428,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun consumeMessage() { _state.value = _state.value.copy(message = null) }
+
+    private fun querySize(uri: Uri): Long = runCatching {
+        ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    }.getOrDefault(-1L)
 
     private fun queryName(uri: Uri): String {
         var name = "image_${System.currentTimeMillis()}.jpg"
