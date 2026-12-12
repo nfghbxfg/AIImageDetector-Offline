@@ -5,20 +5,19 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 enum class ScanMode(val cn: String, val desc: String) {
-    QUICK("极速筛查", "openfake + DINOv2，201ms，判断方向"),
-    STANDARD("标准检测", "七模型联合，六类标签，默认"),
-    DEEP("精细分析", "加 512 分块，输出局部热点"),
-    PURE_GEN("纯生成专项", "五个生成检测器，含生成器归因"),
-    EDIT_FORENSIC("编辑取证", "TruFor det 判据 + loc 定位框（需下载）"),
+    QUICK("极速筛查", "openfake + DINOv2，约 0.3s，判断方向"),
+    STANDARD("标准检测", "主判据 + 难例 + 三个佐证 + NPR，六类标签，默认"),
+    DEEP("精细分析", "标准检测 + 512 分块，定位局部异常"),
+    PURE_GEN("纯生成专项", "五个生成检测器联合，含 Mesmer（较慢）"),
+    EDIT_FORENSIC("编辑取证", "TruFor det 判据 + 异常定位框（需导入）"),
     FACE("人脸专项", "深伪双模型整图判断，AI 阈值 0.75"),
-    MESMER("Mesmer 专项", "双骨干五视图融合，强于 Smaug；含局部热点分析（较慢）"),
+    MESMER("Mesmer 专项", "双骨干五视图融合，强于 Smaug；含局部热点（较慢）"),
     SCENE("场景专项", "新闻/摄影与 SDXL 场景模型，参考结论"),
     DETAIL("细节取证", "高分辨率与纹理模型，辅以重采样证据"),
     CLASSIC("经典模型组", "经典 CNN/CLIP 六模型 + 反向对照，较慢"),
@@ -57,11 +56,21 @@ class ScanEngine(
     private val ort: OrtEngine,
 ) {
     private val mesmer by lazy { MesmerEngine(ctx) }
+    @Volatile private var mesmerSpread: Float? = null
 
     fun mesmerReady(): Boolean = mesmer.isReady()
 
     fun releaseMesmer() = mesmer.releaseAll()
 
+    /**
+     * 各模式实际跑的模型。
+     *
+     * 组合原则（避免准确度下降）：
+     *  - 只把 AUC≥0.54 或可翻转的模型放进投票；恒定高分 / AUC≈0.5 的模型只在「对比」里展示
+     *  - 反向模型（capcheck/community/ateeqq/univfd/umm）由 ScanEngine 统一 1-p 归一化
+     *  - STANDARD 不再默认加载 Mesmer（1.6GB / 5~10s）；Mesmer 由专项模式显式触发，
+     *    否则默认模式在低端机上必然超时或 OOM，等于不可用
+     */
     fun modelsFor(mode: ScanMode, custom: List<String> = emptyList()): List<ModelSpec> = when (mode) {
         ScanMode.QUICK -> {
             val core = listOfNotNull(registry.primary(), registry.hardSupport())
@@ -70,9 +79,8 @@ class ScanEngine(
             else listOfNotNull(registry.get("lpx_swinv2"), registry.get("nyuad_vitb"))
                 .filter { registry.isReady(it) }
         }
-        ScanMode.STANDARD -> listOfNotNull(registry.primary(), registry.hardSupport()) +
-                registry.supports() + listOfNotNull(registry.get("npr"))
-        ScanMode.DEEP -> modelsFor(ScanMode.STANDARD) + listOfNotNull(registry.get("aeroblade_vae"))
+        ScanMode.STANDARD -> standardIds().mapNotNull { registry.get(it) }
+        ScanMode.DEEP -> standardIds().mapNotNull { registry.get(it) }
         ScanMode.PURE_GEN -> listOfNotNull(
             registry.get("openfake_swinv2"), registry.get("lpx_swinv2"),
             registry.get("mesmer"), registry.get("sdxl_detector"), registry.get("nyuad_vitb")
@@ -92,6 +100,14 @@ class ScanEngine(
         ScanMode.COMPARE, ScanMode.CUSTOM -> custom.mapNotNull { registry.get(it) }
     }
 
+    /** SDET 标准组合：主判据 + 难例 + 三个佐证 + NPR（不含 Mesmer） */
+    private fun standardIds(): List<String> = buildList {
+        add(ModelRegistry.DEFAULT_PRIMARY)
+        add(ModelRegistry.DEFAULT_HARD)
+        addAll(ModelRegistry.SUPPORT_IDS.filter { it != "mesmer" })
+        add("npr")
+    }
+
     private val slowModes = setOf(ScanMode.SCENE, ScanMode.DETAIL, ScanMode.CLASSIC)
 
     suspend fun scan(
@@ -99,15 +115,21 @@ class ScanEngine(
         bmp: Bitmap,
         customIds: List<String> = emptyList(),
         onStep: (String, Int, Int) -> Unit = { _, _, _ -> },
+        metaEvidence: List<EvidenceItem> = emptyList(),
     ): ScanResult = withContext(Dispatchers.Default) {
         val t0 = System.currentTimeMillis()
-        // Mesmer 会话约 1.6GB：进入其他模式前释放；Mesmer 专项连续检测时保留，免重复加载
-        if (mode != ScanMode.MESMER) mesmer.releaseAll()
+        // Mesmer 会话约 1.6GB：只在离开需要它的模式时释放一次，
+        // 连续同类检测不会反复加载（旧实现每次 STANDARD 都释放再重载）
+        if (mode != ScanMode.MESMER && mode != ScanMode.PURE_GEN && mesmerSpread != null) {
+            mesmer.releaseAll()
+            mesmerSpread = null
+            ort.setReserved(0)
+        }
         val warnings = mutableListOf<String>()
         val specs = modelsFor(mode, customIds).filter { registry.isReady(it) }
         if (specs.isEmpty()) {
             val decision = when (mode) {
-                ScanMode.EDIT_FORENSIC -> forensicDecision(emptyMap())
+                ScanMode.EDIT_FORENSIC -> forensicDecision(emptyMap(), null)
                 ScanMode.FACE -> faceDecision(emptyMap())
                 ScanMode.MESMER -> mesmerDecision(emptyMap())
                 ScanMode.SCENE -> sceneDecision(emptyMap())
@@ -129,6 +151,8 @@ class ScanEngine(
             if (spec.isComposite) {
                 // Mesmer：6 组件统一推理，结果映射为 ModelOutput
                 val r = mesmer.predict(bmp)
+                mesmerSpread = if (r.ok) r.viewSpread else null
+                if (r.ok) ort.setReserved(mesmer.residentBytes())
                 outputs += ModelOutput(
                     modelId = "mesmer",
                     aiProb = r.aiProb,
@@ -139,38 +163,66 @@ class ScanEngine(
                 if (!r.ok) warnings += "Mesmer: ${r.error}"
             } else {
                 val cap = if (spec.id == "npr") 1280 else 0
-                val out = ort.run(spec, bmp, cap)
+                val out = normalize(spec, ort.run(spec, bmp, cap))
                 outputs += out
                 if (!out.ok) warnings += "${spec.name}: ${out.error}"
                 // 这些模式动辄 2GB+ 权重，逐个释放，避免连续加载把内存顶满
                 if (mode in slowModes) ort.release(spec.id)
             }
         }
+        if (mode == ScanMode.STANDARD && registry.get("mesmer")?.let { registry.isReady(it) } == true) {
+            warnings += "本模式未启用 Mesmer（1.6GB）；需要更强结论请用「Mesmer 专项」"
+        }
 
         var tiles = emptyList<TileScore>()
         var hotspot = 0f
         if (mode == ScanMode.DEEP) {
             val primarySpec = registry.primary()
-            if (primarySpec != null && registry.isReady(primarySpec) && max(bmp.width, bmp.height) > 1024) {
+            if (primarySpec != null && registry.isReady(primarySpec) && max(bmp.width, bmp.height) > 768) {
                 val (t, h) = tileScan(bmp, primarySpec)
                 tiles = t; hotspot = h
             }
         }
 
-        var forensics = if (mode == ScanMode.DEEP || mode == ScanMode.STANDARD) {
-            runCatching { Forensic.describe(Forensic.analyze(bmp)) }.getOrDefault(emptyList())
-        } else emptyList()
+        val forensic = if (mode == ScanMode.DEEP || mode == ScanMode.STANDARD) {
+            runCatching { Forensic.analyze(bmp) }.getOrNull()
+        } else null
+        // 元数据声明（C2PA/IPTC/XMP）放最前：信息性证据，任何模式都可携带
+        var forensics = metaEvidence + (forensic?.let { runCatching { Forensic.describe(it) }.getOrDefault(emptyList()) } ?: emptyList())
 
-        // Mesmer 局部热点改为异步（见 mesmerHotspots），避免几十秒同步等待计入总时长
         val boxes = mutableListOf<HotspotBox>()
+        var truforDet: Float? = null
         if (mode == ScanMode.EDIT_FORENSIC) {
-            // TruFor 的 loc 定位图已在推理时顺带提取，按网格聚合为框，零额外推理
+            truforDet = ort.consumeTruforDet() ?: outputs.firstOrNull { it.modelId == "trufor" }?.takeIf { it.ok }?.aiProb
+            // 官方 npz 还输出 conf（模型置信度）与 np++（Noiseprint++ 指纹），补全为取证证据
+            val confMean = ort.consumeTruforConfMean()
+            val npp = ort.consumeTruforNpp()
+            if (confMean != null) {
+                forensics = forensics + EvidenceItem(
+                    "模型置信度",
+                    "TruFor conf 均值 ${fmt(confMean)}（官方逐像素置信度经 sigmoid 后的平均；偏低说明异常图整体不可靠）",
+                    confMean >= 0.5f
+                )
+            }
+            if (npp != null) {
+                forensics = forensics + EvidenceItem(
+                    "噪声指纹",
+                    "Noiseprint++ 能量均值 ${fmt(npp.mean)}、峰值 ${fmt(npp.peak)}，峰值位于指纹图 (${npp.peakX},${npp.peakY})；高能区通常对应拼接/修补边界",
+                    false
+                )
+            }
             val loc = ort.consumeTruforLoc()
-            if (loc != null && loc.size == 512 * 512) {
-                boxes += truforBoxes(loc, bmp.width, bmp.height)
+            if (loc != null && loc.isNotEmpty()) {
+                // 定位图是 512x512（输入被拉伸），按比例映射回原图
+                val side = sqrt(loc.size.toFloat()).roundToInt()
+                val w = if (side * side == loc.size) side else 512
+                val h = if (w == 0) 0 else loc.size / w
+                TruFor.boxes(loc, w, h, bmp.width, bmp.height).forEach { b ->
+                    boxes += HotspotBox(Rect(b.left, b.top, b.right, b.bottom), b.score, "trufor")
+                }
             }
         }
-        // 精细分析：openfake 分块热点落为可见证据
+        // 精细分析：分块热点落为可见证据
         if (mode == ScanMode.DEEP && tiles.isNotEmpty()) {
             val w = bmp.width.coerceAtLeast(1); val h = bmp.height.coerceAtLeast(1)
             val top = tiles.sortedByDescending { it.score }.take(3)
@@ -185,16 +237,24 @@ class ScanEngine(
             )
         }
 
-        val supportIds = registry.supports().map { it.id }
+        val supportIds = ModelRegistry.SUPPORT_IDS
         val byId = outputs.associateBy { it.modelId }
+        val tileStats = if (tiles.isNotEmpty()) Classifier.tilesFrom(tiles.map { it.score }) else null
+        val extra = DecisionEngine.Extra(
+            tiles = tileStats,
+            viewSpread = mesmerSpread,
+            truforDet = truforDet,
+            noiseInconsistency = forensic?.noiseInconsistency,
+            blockiness = forensic?.blockiness,
+        )
         val decision = when (mode) {
-            ScanMode.EDIT_FORENSIC -> forensicDecision(byId)
+            ScanMode.EDIT_FORENSIC -> forensicDecision(byId, truforDet)
             ScanMode.FACE -> faceDecision(byId)
             ScanMode.MESMER -> mesmerDecision(byId)
             ScanMode.SCENE -> sceneDecision(byId)
             ScanMode.DETAIL -> detailDecision(byId)
             ScanMode.CLASSIC -> classicDecision(byId)
-            else -> DecisionEngine.decide(byId, supportIds, hotspot)
+            else -> DecisionEngine.decide(byId, supportIds, hotspot, extra)
         }
 
         ScanResult(
@@ -211,48 +271,31 @@ class ScanEngine(
         )
     }
 
-    /**
-     * 后台计算 Mesmer 局部热点（不阻塞主结论）。
-     * 返回框与证据；窗口数已在引擎内收敛到 16 以内以控制耗时。
-     */
-    suspend fun mesmerHotspots(bmp: Bitmap): Pair<List<HotspotBox>, List<EvidenceItem>> =
-        withContext(Dispatchers.Default) {
-            val hm = mesmer.heatmap(bmp)
-            hm.tiles.map { HotspotBox(it.rect, it.score, "mesmer") } to hm.evidence
-        }
-
-    /** TruFor loc [1,1,512,512] -> 16x16 网格取显著块，映射回原图坐标 */
-    private fun truforBoxes(loc: FloatArray, iw: Int, ih: Int): List<HotspotBox> {
-        val N = 16; val cell = 512 / N
-        var peak = 0f
-        for (v in loc) if (v.isFinite() && v > peak) peak = v
-        if (peak <= 1e-6f) return emptyList()
-        val th = peak * 0.55f
-        val out = mutableListOf<HotspotBox>()
-        for (gy in 0 until N) for (gx in 0 until N) {
-            var sum = 0f; var n = 0
-            for (y in gy * cell until (gy + 1) * cell)
-                for (x in gx * cell until (gx + 1) * cell) {
-                    sum += loc[y * 512 + x]; n++
-                }
-            val avg = if (n > 0) sum / n else 0f
-            if (avg >= th) {
-                val l = gx * iw / 512; val t = gy * ih / 512
-                val r = (gx + 1) * iw / 512; val b = (gy + 1) * ih / 512
-                out += HotspotBox(Rect(l, t, r, b), avg / peak, "trufor")
-            }
-        }
-        // 最多保留 24 个显著框，按分数降序
-        return out.sortedByDescending { it.score }.take(24)
+    /** 反向模型统一归一化：翻转后所有下游都按"越高越像 AI"处理 */
+    private fun normalize(spec: ModelSpec, out: ModelOutput): ModelOutput {
+        if (!spec.flip || !out.ok) return out
+        val p = (1f - out.aiProb).coerceIn(0f, 1f)
+        return out.copy(aiProb = p, probs = floatArrayOf(p, 1f - p), flipped = true)
     }
 
-    /** 分块：512 tile / 50% overlap，只跑主判据，返回热点集中度 */
+    /**
+     * 后台计算 Mesmer 局部热点（不阻塞主结论）。
+     * 返回框、证据与分块统计（统计用于把 UNKNOWN 升级为局部重绘）。
+     */
+    suspend fun mesmerHotspots(bmp: Bitmap): Triple<List<HotspotBox>, List<EvidenceItem>, Classifier.Tiles?> =
+        withContext(Dispatchers.Default) {
+            val hm = mesmer.heatmap(bmp)
+            Triple(hm.boxes, hm.evidence, hm.summary)
+        }
+
+    /** 分块：512 tile / 50% overlap，只跑主判据，返回热点集中度（最多 36 块，防止大图跑上百次） */
     private fun tileScan(bmp: Bitmap, spec: ModelSpec): Pair<List<TileScore>, Float> {
         val tile = 512
         val step = tile / 2
+        val maxTiles = 36
         val scores = mutableListOf<TileScore>()
         var y = 0
-        while (y < bmp.height) {
+        outer@ while (y < bmp.height) {
             var x = 0
             while (x < bmp.width) {
                 val w = min(tile, bmp.width - x)
@@ -262,21 +305,14 @@ class ScanEngine(
                     val out = ort.run(spec, crop)
                     if (crop !== bmp) crop.recycle()
                     if (out.ok) scores += TileScore(Rect(x, y, x + w, y + h), out.aiProb)
+                    if (scores.size >= maxTiles) break@outer
                 }
                 x += step
             }
             y += step
         }
-        if (scores.size < 3) return scores to 0f
-        val arr = scores.map { it.score }.sorted()
-        val median = arr[arr.size / 2]
-        val mean = arr.average().toFloat()
-        val sd = sqrt(arr.sumOf { ((it - mean) * (it - mean)).toDouble() } / arr.size).toFloat() + 1e-6f
-        val topN = max(1, (arr.size * 0.1f).roundToInt())
-        val topMean = arr.takeLast(topN).average().toFloat()
-        val z = (topMean - median) / sd
-        val hotspot = (z / 3f).coerceIn(0f, 1f)
-        return scores to hotspot
+        val stats = Classifier.tilesFrom(scores.map { it.score }) ?: return scores to 0f
+        return scores to stats.hotspot
     }
 
     /** 人脸专项：两个深伪模型直接出结论，不依赖 openfake 主判据 */
@@ -306,23 +342,29 @@ class ScanEngine(
         val evidence = mutableListOf<EvidenceItem>()
         if (a != null) evidence += EvidenceItem("深伪模型", "deepfake_v2 ${fmt(a)}", a >= 0.5f)
         if (b != null) evidence += EvidenceItem("跨域模型", "ai_vs_df_vs_real ${fmt(b)}", b >= 0.5f)
+        // 官方三类输出 AI / Deepfake / Real：单独拆出 Deepfake 分量，区分"换脸"与"整图生成"
+        val bOut = byId["ai_vs_df_vs_real"]?.takeIf { it.ok }
+        if (bOut != null && bOut.probs.size >= 3) {
+            val df = bOut.probs[1]
+            evidence += EvidenceItem(
+                "深伪分量",
+                "p(Deepfake) ${fmt(df)}" + if (df >= 0.5f) "（偏换脸/局部伪造）" else "（偏低）",
+                df >= 0.5f
+            )
+        }
         if (!agree && a != null && b != null) {
             evidence += EvidenceItem("模型分歧", "两模型结论相反，按不确定处理", false)
         }
         evidence += EvidenceItem("适用范围", "整图判断，未做人脸裁剪；对换脸敏感，对纯文生图不敏感", true)
+        // 人脸专项不区分生成类型，避免把换脸误标成"完全生成"
+        val label = if (verdict == Verdict.NOT_FOUND) SubLabel.NONE else SubLabel.UNKNOWN
         return Decision(
-            verdict, tier,
-            when (verdict) {
-                Verdict.AI -> SubLabel.EDITED
-                Verdict.NOT_FOUND -> SubLabel.NONE
-                else -> SubLabel.UNKNOWN
-            },
-            evidence, byId.mapValues { it.value.aiProb },
+            verdict, tier, label, evidence, byId.mapValues { it.value.aiProb },
             "人脸专项 · 均分 ${fmt(score)}"
         )
     }
 
-    /** Mesmer 专项：三档输出直接映射，不做六类细分 */
+    /** Mesmer 专项：三档输出直接映射，六分类按分数与视图分歧给参考 */
     private fun mesmerDecision(byId: Map<String, ModelOutput>): Decision {
         val raw = byId["mesmer"] ?: return Decision(
             Verdict.UNCERTAIN, Tier.UNCERTAIN, SubLabel.UNKNOWN,
@@ -344,15 +386,13 @@ class ScanEngine(
             p <= 0.1f -> Tier.LOW
             else -> Tier.UNCERTAIN
         }
+        val signals = Classifier.Signals(primary = p, viewSpread = mesmerSpread)
+        val label = Classifier.classify(verdict, signals)
         return Decision(
-            verdict, tier,
-            when (verdict) {
-                Verdict.AI -> SubLabel.PURE_GEN
-                Verdict.NOT_FOUND -> SubLabel.NONE
-                else -> SubLabel.UNKNOWN
-            },
+            verdict, tier, label,
             listOf(
                 EvidenceItem("Mesmer 融合分", "展示分 ${fmt(p)}（0.5=不确定线，0.9=AI 线）", p >= 0.5f),
+                EvidenceItem("五视图一致性", "视图 logit 极差 ${fmt(mesmerSpread ?: 0f)}（越大说明局部与整体越不一致）", (mesmerSpread ?: 0f) < 1.2f),
                 EvidenceItem("适用范围", "五视图双骨干，测评中优于 Smaug；画作可能误报，分数仅作提示", true)
             ),
             byId.mapValues { it.value.aiProb },
@@ -362,23 +402,17 @@ class ScanEngine(
 
     /** 场景专项：新闻/摄影与 SDXL 场景模型，参考结论 */
     private fun sceneDecision(byId: Map<String, ModelOutput>): Decision {
-        val usable = SCENE_IDS.mapNotNull { id ->
-            byId[id]?.takeIf { it.ok }?.aiProb?.let { id to it }
-        }
+        val usable = Consensus.usable(SCENE_IDS.mapNotNull { registry.get(it) }, byId)
         if (usable.isEmpty()) {
             return notReady("场景模型未安装", "场景专项需要 mirage_siglip2 或 sdxl_detector，请到「模型」页下载", byId)
         }
-        return consensusDecision(
-            usable, byId, "场景共识",
-            "场景模型只对新闻/摄影与 SDXL 域有效，结论仅作参考，不替代标准检测"
-        )
+        return consensusDecision(usable, byId, "场景共识",
+            "场景模型只对新闻/摄影与 SDXL 域有效，结论仅作参考，不替代标准检测")
     }
 
     /** 细节取证：高分辨率与纹理模型出结论，NPR 只作证据 */
     private fun detailDecision(byId: Map<String, ModelOutput>): Decision {
-        val usable = DETAIL_IDS.mapNotNull { id ->
-            byId[id]?.takeIf { it.ok }?.aiProb?.let { id to it }
-        }
+        val usable = Consensus.usable(DETAIL_IDS.mapNotNull { registry.get(it) }, byId)
         if (usable.isEmpty()) {
             return notReady("细节模型未安装", "细节取证需要 community_vits384 或 convnext_t，请到「模型」页下载", byId)
         }
@@ -390,72 +424,54 @@ class ScanEngine(
                 it.aiProb >= 0.5f
             )
         }
-        return consensusDecision(
-            usable, byId, "细节共识",
-            "高分辨率与纹理模型判断局部细节是否像生成图；NPR 只作解释，不参与投票",
-            extra
-        )
+        return consensusDecision(usable, byId, "细节共识",
+            "高分辨率与纹理模型判断局部细节是否像生成图；NPR 只作解释，不参与投票", extra)
     }
 
     /** 经典模型组：六个经典/CLIP 检测器 + 反向模型对照 */
     private fun classicDecision(byId: Map<String, ModelOutput>): Decision {
-        val usable = CLASSIC_IDS.mapNotNull { id ->
-            val o = byId[id]?.takeIf { it.ok } ?: return@mapNotNull null
-            // umm_vitb 系统性反向，翻转到 AI 方向后再参与投票
-            id to (if (id == "umm_vitb") 1f - o.aiProb else o.aiProb)
-        }
+        val usable = Consensus.usable(CLASSIC_IDS.mapNotNull { registry.get(it) }, byId)
         if (usable.isEmpty()) {
             return notReady("经典模型未安装", "经典模型组需要至少一个 CNN/CLIP 检测器，请到「模型」页下载或导入", byId)
         }
-        // 只有反向模型时不给结论，避免单独用 umm 的反向分数下判断
-        if (usable.none { it.first != "umm_vitb" }) {
+        // 只有反向模型时不给结论
+        if (usable.none { it.first.id != "umm_vitb" }) {
             return notReady("经典模型不足", "当前只安装了反向对照模型 umm_vitb，需再安装至少一个 CNN/CLIP 检测器", byId)
         }
-        return consensusDecision(
-            usable, byId, "经典模型共识",
-            "六个经典模型稳健投票，umm_vitb 已按反向模型翻转；结论仅作参考"
-        )
+        return consensusDecision(usable, byId, "经典模型共识",
+            "经典模型按 AUC 加权投票，反向模型已翻转；结论仅作参考")
     }
 
     /**
-     * 通用共识：两个模型取均值，三个及以上取中位数；
-     * 至少 60% 同向且中心分超过 0.65 才判 AI，避免单个模型带偏。
+     * 通用共识：AUC 加权中心分 + 加权同向比例。
+     * 权重来自 Consensus.weight（AUC 0.5 -> 0），弱模型不会把结论带偏。
      */
     private fun consensusDecision(
-        usable: List<Pair<String, Float>>,
+        usable: List<Pair<ModelSpec, Float>>,
         byId: Map<String, ModelOutput>,
         title: String,
         note: String,
         extraEvidence: List<EvidenceItem> = emptyList(),
     ): Decision {
-        val scores = usable.map { it.second }.sorted()
-        val center = if (scores.size <= 2) scores.average().toFloat() else scores[scores.size / 2]
-        val pos = usable.count { it.second >= 0.5f }
-        val ratio = pos.toFloat() / usable.size
-        val tier = when {
-            center >= 0.65f && ratio >= 0.6f -> Tier.MEDIUM
-            center <= 0.35f && ratio <= 0.4f -> Tier.LOW
-            else -> Tier.UNCERTAIN
-        }
-        val verdict = when (tier) {
-            Tier.MEDIUM -> Verdict.AI
-            Tier.LOW -> Verdict.NOT_FOUND
-            else -> Verdict.UNCERTAIN
-        }
-        val evidence = usable.sortedByDescending { it.second }.map { (id, p) ->
+        val r = Consensus.decide(usable)
+        val evidence = usable.sortedByDescending { it.second }.map { (spec, p) ->
+            val raw = byId[spec.id]
             EvidenceItem(
-                registry.get(id)?.name ?: id,
-                "$id ${fmt(p)}" + if (id == "umm_vitb") "（已按反向模型翻转）" else "",
+                spec.name,
+                "AI 方向 ${fmt(p)} · 权重 ${fmt(Consensus.weight(spec.auc))}" +
+                        if (raw?.flipped == true) " · 已按反向模型翻转" else "",
                 p >= 0.5f
             )
         }.toMutableList()
         evidence += extraEvidence
         evidence += EvidenceItem("组合说明", note, true)
+        if (r.note.isNotEmpty()) evidence += EvidenceItem("置信度说明", r.note, false)
+        // 场景/细节/经典组合只回答"是否 AI"，不做六类细分
+        val label = if (r.verdict == Verdict.NOT_FOUND) SubLabel.NONE else SubLabel.UNKNOWN
         return Decision(
-            verdict, tier,
-            if (verdict == Verdict.NOT_FOUND) SubLabel.NONE else SubLabel.UNKNOWN,
+            r.verdict, r.tier, label,
             evidence, byId.mapValues { it.value.aiProb },
-            "$title ${pos}/${usable.size} · 中心分 ${fmt(center)}"
+            "$title ${r.positive}/${r.total} · 加权中心分 ${fmt(r.center)}"
         )
     }
 
@@ -466,8 +482,8 @@ class ScanEngine(
 
     private fun fmt(v: Float) = String.format("%.2f", v)
 
-    /** TruFor 模式：只有 det 与 mask 统计，不产出六类 */
-    private fun forensicDecision(byId: Map<String, ModelOutput>): Decision {
+    /** TruFor 模式：det 判方向，loc 出定位框；只判拼接/修补，不判"AI 生成" */
+    private fun forensicDecision(byId: Map<String, ModelOutput>, detOverride: Float?): Decision {
         val raw = byId["trufor"]
             ?: return Decision(Verdict.UNCERTAIN, Tier.UNCERTAIN, SubLabel.UNKNOWN,
                 listOf(EvidenceItem("模型未安装", "编辑取证需要 TruFor，请到模型管理导入 trufor.onnx", false)),
@@ -477,17 +493,23 @@ class ScanEngine(
                 listOf(EvidenceItem("推理失败", raw.error ?: "TruFor 运行失败，无法给出取证结论", false)),
                 byId.mapValues { it.value.aiProb }, "TruFor 推理失败")
         }
-        val det = raw.aiProb
+        val det = detOverride ?: raw.aiProb
+        // TruFor 的 det 是"被篡改"的概率，0.5 是官方判决线；这里 0.60 起给中等置信
         val tier = when {
             det >= 0.85f -> Tier.HIGH
             det >= 0.60f -> Tier.MEDIUM
-            else -> Tier.LOW
+            det <= 0.40f -> Tier.LOW
+            else -> Tier.UNCERTAIN
         }
         val verdict = when (tier) {
             Tier.HIGH, Tier.MEDIUM -> Verdict.AI
             Tier.LOW -> Verdict.NOT_FOUND
             else -> Verdict.UNCERTAIN
         }
+        val evidence = mutableListOf<EvidenceItem>()
+        evidence += EvidenceItem("篡改分数", "TruFor det ${fmt(det)}（sigmoid 后，0.5 为官方判决线）", det >= 0.6f)
+        evidence += EvidenceItem("适用说明", "仅判断拼接/修补/局部篡改，不代表 AI 生成；自然风景可能误报", true)
+        if (det in 0.4f..0.6f) evidence += EvidenceItem("临界值", "分数在判决线附近，建议结合原图人工复核", false)
         return Decision(
             verdict, tier,
             when (verdict) {
@@ -495,22 +517,9 @@ class ScanEngine(
                 Verdict.NOT_FOUND -> SubLabel.NONE
                 else -> SubLabel.UNKNOWN
             },
-            listOf(
-                EvidenceItem("编辑痕迹", "TruFor det ${String.format("%.2f", det)}", det >= 0.6f),
-                EvidenceItem("适用说明", "仅判断拼接/修补，不代表 AI 生成；自然风景可能误报", true)
-            ),
-            byId.mapValues { it.value.aiProb },
-            "编辑取证 · det ${String.format("%.2f", det)}"
+            evidence, byId.mapValues { it.value.aiProb },
+            "编辑取证 · det ${fmt(det)}"
         )
-    }
-
-    /** 简单的方差比，用于"M3 分块均匀性"判断（0=均匀，1=极不均匀） */
-    fun uniformity(tiles: List<TileScore>): Float {
-        if (tiles.size < 3) return 0f
-        val s = tiles.map { it.score }
-        val mean = s.average().toFloat()
-        val sd = sqrt(s.sumOf { ((it - mean) * (it - mean)).toDouble() } / s.size).toFloat()
-        return (sd / (mean + 1e-6f)).coerceIn(0f, 1f)
     }
 
     companion object {
@@ -520,7 +529,7 @@ class ScanEngine(
         /** 细节取证模型：高分辨率与纹理 */
         val DETAIL_IDS = listOf("community_vits384", "convnext_t")
 
-        /** 经典 CNN/CLIP 模型 + 反向对照 */
+        /** 经典 CNN/CLIP 模型 + 反向对照（vote=false 的模型不参与投票） */
         val CLASSIC_IDS = listOf(
             "capcheck_vitb", "distilled_vits", "resnet50", "ateeqq_siglip",
             "prithiv_siglip2", "univfd", "umm_vitb"

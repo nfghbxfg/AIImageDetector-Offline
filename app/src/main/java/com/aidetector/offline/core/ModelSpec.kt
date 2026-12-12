@@ -24,6 +24,10 @@ data class ModelSpec(
     val builtin: Boolean,
     val url: String,
     val source: String,
+    /** 反向模型：输出的是"像真"概率，需 1-p 归一化到 AI 方向 */
+    val flip: Boolean = false,
+    /** 是否参与组合投票；恒定高分或 AUC≈0.5 的模型只展示不投票 */
+    val vote: Boolean = true,
 ) {
     /** http：应用内下载；import：需本地导入；composite：由多个组件组成；retired：已退役；none：无可用源 */
     val canDownload get() = source == "http" && url.isNotBlank()
@@ -45,6 +49,7 @@ data class ModelSpec(
                 return FloatArray(a.length()) { a.getDouble(it).toFloat() }
             }
             val idx = o.optJSONArray("aiIndex") ?: JSONArray()
+            val auc = o.optDouble("auc", 0.5)
             return ModelSpec(
                 id = o.getString("id"),
                 name = o.getString("name"),
@@ -58,7 +63,7 @@ data class ModelSpec(
                 std = arr("std"),
                 output = o.optString("output", "softmax"),
                 aiIndex = List(idx.length()) { idx.getInt(it) },
-                auc = o.optDouble("auc", 0.5),
+                auc = auc,
                 note = o.optString("note", ""),
                 license = o.optString("license", ""),
                 bytes = o.optLong("bytes", 0),
@@ -66,6 +71,9 @@ data class ModelSpec(
                 builtin = o.optBoolean("builtin", false),
                 url = o.optString("url", ""),
                 source = o.optString("source", if (o.optString("url", "").isNotBlank()) "http" else "none"),
+                // 清单未显式声明时按 AUC 推导：明显低于 0.5 视为反向，≈0.5 不投票
+                flip = o.optBoolean("flip", auc in 0.01..0.48),
+                vote = o.optBoolean("vote", auc >= 0.54),
             )
         }
     }

@@ -1,5 +1,18 @@
 # 变更日志
 
+## v1.9.1（官方功能补全版）
+
+对齐官方仓库，补齐各模型已提供但此前未消费的输出（共 5 项可实现缺口）：
+
+- **TruFor**：`decode` 按形状识别四路输出；新增 `conf`（置信度均值）与 `np++`（Noiseprint++ 能量/峰值/峰值坐标）取证证据。
+- **Mesmer**：新增 `Metadata` 模块，检测 C2PA/JUMBF、IPTC `DigitalSourceType`、XMP `GenerativeAI` 与生成器署名，作为信息性证据（不参与判定）；热点证据补 `frac_likely_ai`。
+- **NYUAD**：三类输出（dalle/real/sd）的 DALL·E / SD 分量作为「生成器归因」证据。
+- **人脸专项**：`ai_vs_df_vs_real` 的 p(Deepfake) 单独展示。
+- 不可实现项：Mesmer 的 `anchor_logit`（权重不在 ONNX 导出中）。
+
+单元测试 36 → 47 项。versionCode 12 / versionName 1.9.1。
+
+
 ## v1.9（全下载版）
 - 11 个自行转换 ONNX 上传至 GitHub Release `models` 资产，manifest 改为 http 直链
 - 所有 26 个模型均可在应用内下载，不再需要手动导入模型包

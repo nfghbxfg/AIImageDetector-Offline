@@ -1,7 +1,5 @@
 package com.aidetector.offline.core
 
-import kotlin.math.max
-
 enum class Tier(val cn: String) { HIGH("高"), MEDIUM("中"), LOW("低"), UNCERTAIN("不确定") }
 
 enum class Verdict(val cn: String) {
@@ -32,10 +30,12 @@ data class Decision(
 
 /**
  * 三层证据判定：
- *  第一层 openfake 决定方向
- *  第二层 四个佐证决定置信度 k
- *  第三层 NPR / 取证特征只做解释
- * 实测依据见 17 号文档：判 AI 27 张、精确 96%、纯生成 12/12、误报 1/17。
+ *  第一层 主判据（openfake，缺失时降级 LPX）决定方向
+ *  第二层 佐证与难例补充决定置信度 k
+ *  第三层 NPR / 取证 / 分块只做解释与六分类
+ *
+ * 六分类交给 [Classifier]，不再把 NPR 当必要条件：
+ * 旧实现里 NPR 未安装时"完全生成"永远判不出来，且整图全 AI 会被误判成局部重绘。
  */
 object DecisionEngine {
 
@@ -45,18 +45,29 @@ object DecisionEngine {
     const val PRIMARY_TH = 0.50f
     const val PRIMARY_STRONG = 0.80f
     const val PRIMARY_PURE_GEN = 0.75f
-    const val HARD_TH = 0.60f
+    const val HARD_TH = 0.70f
+    const val HARD_MIN_PRIMARY = 0.25f
     const val LOW_TH = 0.15f
     const val SUPPORT_TH = 0.50f
+
+    /** 判决之外的补充信号，用于六分类 */
+    data class Extra(
+        val tiles: Classifier.Tiles? = null,
+        val viewSpread: Float? = null,
+        val truforDet: Float? = null,
+        val noiseInconsistency: Float? = null,
+        val blockiness: Float? = null,
+    )
 
     fun decide(
         outputs: Map<String, ModelOutput>,
         supportIds: List<String>,
         hotspot: Float = 0f,
+        extra: Extra = Extra(),
     ): Decision {
         // 只采信推理成功的输出：失败项 aiProb 为 0，若参与判定会被误当成"确认非 AI"
-        val o = outputs[ModelRegistry.DEFAULT_PRIMARY]?.takeIf { it.ok }?.aiProb
-        val d = outputs[ModelRegistry.DEFAULT_HARD]?.takeIf { it.ok }?.aiProb
+        val o = outputs[ModelIds.PRIMARY]?.takeIf { it.ok }?.aiProb
+        val d = outputs[ModelIds.HARD]?.takeIf { it.ok }?.aiProb
         val npr = outputs["npr"]?.takeIf { it.ok }?.aiProb
 
         val supportEntries = supportIds.mapNotNull { id ->
@@ -73,7 +84,7 @@ object DecisionEngine {
             val lpx = outputs["lpx_swinv2"]?.takeIf { it.ok }?.aiProb
             if (lpx != null) {
                 evidence += EvidenceItem("主判据缺失", "openfake 未加载，改用 LPX 判定，置信度下调一档", false)
-                return fallbackLpx(lpx, supportEntries, npr, evidence, outputs)
+                return fallbackLpx(lpx, supportEntries, npr, evidence, outputs, hotspot, extra)
             }
             return Decision(
                 Verdict.UNCERTAIN, Tier.UNCERTAIN, SubLabel.UNKNOWN,
@@ -83,20 +94,23 @@ object DecisionEngine {
         }
 
         var tier = when {
-            // 主判据权重略高：极强主判据可少依赖一个佐证
+            // 极强主判据 + 至少一个佐证
             o >= 0.85f && k >= 1 -> Tier.HIGH
             o >= PRIMARY_STRONG && k >= 2 -> Tier.HIGH
-            o >= PRIMARY_TH || (d != null && d >= HARD_TH) -> Tier.MEDIUM
-            o <= LOW_TH && maxSupport <= 0.45f -> Tier.LOW
+            o >= 0.70f && k >= 3 -> Tier.HIGH
+            // 主判据过线即中等；DINOv2 只有在主判据不弱时才可单独托底
+            o >= PRIMARY_TH -> Tier.MEDIUM
+            d != null && d >= HARD_TH && o >= HARD_MIN_PRIMARY -> Tier.MEDIUM
+            o <= LOW_TH && maxSupport <= 0.45f && (d == null || d <= 0.40f) -> Tier.LOW
             else -> Tier.UNCERTAIN
         }
 
         // 降级规则
         var downgraded = false
-        if (npr != null && npr > 0.60f && o > 0.80f) {
+        if (npr != null && npr > 0.75f && o > 0.80f) {
             if (tier == Tier.HIGH) { tier = Tier.MEDIUM; downgraded = true }
             else if (tier == Tier.MEDIUM) { tier = Tier.UNCERTAIN; downgraded = true }
-            evidence += EvidenceItem("重采样痕迹", "NPR ${fmt(npr)}，更像相机优化或二次保存，不像原生生成", false)
+            evidence += EvidenceItem("强重采样痕迹", "NPR ${fmt(npr)}，更像相机优化或二次保存，不像原生生成", false)
         }
         val umm = outputs["umm_vitb"]?.takeIf { it.ok }?.aiProb
         if (umm != null && umm < 0.15f && o > 0.5f) {
@@ -111,16 +125,16 @@ object DecisionEngine {
             Tier.UNCERTAIN -> Verdict.UNCERTAIN
         }
 
-        val label = when (verdict) {
-            Verdict.AI -> when {
-                hotspot >= 0.5f -> SubLabel.INPAINT
-                npr != null && npr <= 0.35f && o >= PRIMARY_PURE_GEN -> SubLabel.PURE_GEN
-                npr != null && npr >= 0.50f -> SubLabel.EDITED
-                else -> SubLabel.UNKNOWN
-            }
-            Verdict.NOT_FOUND -> SubLabel.NONE
-            Verdict.UNCERTAIN -> SubLabel.UNKNOWN
-        }
+        val signals = Classifier.Signals(
+            primary = o,
+            npr = npr,
+            trufor = extra.truforDet,
+            noiseInconsistency = extra.noiseInconsistency,
+            blockiness = extra.blockiness,
+            tiles = extra.tiles,
+            viewSpread = extra.viewSpread,
+        )
+        val label = Classifier.classify(verdict, signals)
 
         // 证据
         evidence.add(
@@ -133,15 +147,15 @@ object DecisionEngine {
         )
         if (d != null) {
             evidence += EvidenceItem(
-                "相机优化特征",
+                "难例补充",
                 "DINOv2 ${fmt(d)}" + if (d >= HARD_TH) "（命中）" else "（未命中）",
-                d >= HARD_TH
+                d >= HARD_TH && o >= HARD_MIN_PRIMARY
             )
         }
         if (supportScores.isNotEmpty()) {
             evidence += EvidenceItem(
                 "跨域一致",
-                "佐证 ${k}/${supportScores.size} 同向（LPX/Mesmer/NYUAD/Nahrawy）",
+                "佐证 ${k}/${supportScores.size} 同向（LPX/NYUAD/Nahrawy 等）",
                 k >= 1
             )
         }
@@ -152,9 +166,23 @@ object DecisionEngine {
                 npr >= 0.5f
             )
         }
+        // NYUAD 三类输出（dalle/real/sd）的生成器归因：官方契约 note "3-class: dalle/real/sd"
+        val nyuad = outputs["nyuad_vitb"]?.takeIf { it.ok }
+        if (nyuad != null && nyuad.probs.size >= 3 && nyuad.aiProb >= 0.5f) {
+            val dalle = nyuad.probs[0]
+            val sd = nyuad.probs[2]
+            evidence += EvidenceItem(
+                "生成器归因",
+                "NYUAD：DALL·E ${fmt(dalle)} / StableDiffusion ${fmt(sd)}，更接近 " +
+                        if (dalle >= sd) "DALL·E 类" else "扩散模型（SD）类",
+                true
+            )
+        }
         if (hotspot > 0f) {
             evidence += EvidenceItem("局部异常", "分块热点集中度 ${fmt(hotspot)}", hotspot >= 0.5f)
         }
+        val reason = labelReason(label, signals)
+        if (reason.isNotEmpty()) evidence += EvidenceItem("分类依据", reason, true)
 
         val detail = buildString {
             append("主判据 ")
@@ -167,18 +195,29 @@ object DecisionEngine {
         return Decision(verdict, tier, label, evidence, outputs.mapValues { it.value.aiProb }, detail)
     }
 
+    private fun labelReason(label: SubLabel, s: Classifier.Signals): String = when (label) {
+        SubLabel.PURE_GEN -> "整图一致呈现生成器指纹" + if (s.npr != null) "，重采样痕迹低" else ""
+        SubLabel.INPAINT -> "只有局部窗口呈强生成特征，整体分数不高"
+        SubLabel.EDITED -> "整体呈生成特征，同时存在重采样/拼接痕迹"
+        SubLabel.MIXED -> "生成与编辑痕迹并存（分块双峰或多种痕迹叠加）"
+        else -> ""
+    }
+
     private fun fallbackLpx(
         lpx: Float,
         supports: List<Pair<String, Float>>,
         npr: Float?,
         evidence: MutableList<EvidenceItem>,
         outputs: Map<String, ModelOutput>,
+        hotspot: Float,
+        extra: Extra,
     ): Decision {
         val k = supports.count { (id, p) -> p >= supportThreshold(id) }
         val tier = when {
-            lpx >= 0.85f && k >= 1 -> Tier.HIGH
+            lpx >= 0.88f && k >= 1 -> Tier.HIGH
             lpx >= 0.80f && k >= 2 -> Tier.HIGH
             lpx >= 0.70f && k >= 1 -> Tier.MEDIUM
+            lpx >= 0.55f && k >= 3 -> Tier.MEDIUM
             lpx <= 0.35f && (supports.maxOfOrNull { it.second } ?: 0f) <= 0.45f -> Tier.LOW
             else -> Tier.UNCERTAIN
         }
@@ -189,8 +228,13 @@ object DecisionEngine {
         }
         evidence.add(0, EvidenceItem("生成器指纹（LPX）", "LPX ${fmt(lpx)}，主判据缺失，置信度已下调", lpx >= 0.7f))
         if (npr != null) evidence += EvidenceItem("重采样痕迹", "NPR ${fmt(npr)}", npr >= 0.5f)
-        return Decision(verdict, tier, if (verdict == Verdict.AI) SubLabel.UNKNOWN else SubLabel.NONE,
-            evidence, outputs.mapValues { it.value.aiProb }, "降级判定 · LPX ${fmt(lpx)}")
+        val signals = Classifier.Signals(
+            primary = lpx, npr = npr, trufor = extra.truforDet,
+            noiseInconsistency = extra.noiseInconsistency, blockiness = extra.blockiness,
+            tiles = extra.tiles, viewSpread = extra.viewSpread,
+        )
+        val label = if (verdict == Verdict.AI) Classifier.classify(verdict, signals) else SubLabel.NONE
+        return Decision(verdict, tier, label, evidence, outputs.mapValues { it.value.aiProb }, "降级判定 · LPX ${fmt(lpx)}")
     }
 
     private fun fmt(v: Float) = String.format("%.2f", v)

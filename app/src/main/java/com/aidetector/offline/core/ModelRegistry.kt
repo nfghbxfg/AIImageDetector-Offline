@@ -57,10 +57,9 @@ class ModelRegistry(private val ctx: Context) {
     }
 
     companion object {
-        // 当前主判据与难例补充（见 17 号文档）
-        const val DEFAULT_PRIMARY = "openfake_swinv2"
-        const val DEFAULT_HARD = "dinov2_deepfake"
-        val SUPPORT_IDS = listOf("lpx_swinv2", "mesmer", "nyuad_vitb", "nahrawy_swint")
+        const val DEFAULT_PRIMARY = ModelIds.PRIMARY
+        const val DEFAULT_HARD = ModelIds.HARD
+        val SUPPORT_IDS = ModelIds.SUPPORTS
 
         fun modelsDir(ctx: Context): File {
             val d = File(ctx.filesDir, "models")
