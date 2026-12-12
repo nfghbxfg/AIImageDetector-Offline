@@ -1,5 +1,5 @@
 {
- "version": "1.7-mesmer-heatmap",
+ "version": "1.9-download-all",
  "name": "AI 图像检测（下载版）",
  "models": [
   {
@@ -556,13 +556,13 @@
     0
    ],
    "auc": 0.561,
-   "note": "",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "CC-BY-NC-3.0",
    "bytes": 353735517,
    "sha256": "966487e0b8e43d35c803e7e6b794fb7164b1d9e23329388773a55f2b2bd4d1e4",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/sdxl_detector.onnx"
   },
   {
    "id": "ateeqq_siglip",
@@ -588,13 +588,13 @@
     0
    ],
    "auc": 0.481,
-   "note": "",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "Apache-2.0",
    "bytes": 343342343,
    "sha256": "7d644dd3c6a10445cb05dd8eac969bec63a184ef7b835f526095f19c6449f30e",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/ateeqq_siglip.onnx"
   },
   {
    "id": "umm_vitb",
@@ -620,13 +620,13 @@
     0
    ],
    "auc": 0.311,
-   "note": "inverted: low score indicates AI",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "CC-BY-ND-4.0",
    "bytes": 351635388,
    "sha256": "3ad594aaf6099ee31299829b062158a0e6c6358ca931ec3663e4dc4276d6a624",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/umm_vitb.onnx"
   },
   {
    "id": "nyuad_vitb",
@@ -653,13 +653,13 @@
     2
    ],
    "auc": 0.635,
-   "note": "3-class: dalle/real/sd",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "Apache-2.0",
    "bytes": 343305561,
    "sha256": "24b60753bca3de153d1510f03536ba0e566356e8a6705f928a00411db6b6100e",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nyuad_vitb.onnx"
   },
   {
    "id": "prithiv_siglip2",
@@ -686,13 +686,13 @@
     1
    ],
    "auc": 0.524,
-   "note": "constant-high 0.97/1.00",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "Apache-2.0",
    "bytes": 343345419,
    "sha256": "02a9e18653b4fd1b74b2dd9e51eb1dce5d421dac70cc642ec6dc49797c09baa6",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/prithiv_siglip2.onnx"
   },
   {
    "id": "univfd",
@@ -716,13 +716,13 @@
    "output": "prob",
    "aiIndex": [],
    "auc": 0.446,
-   "note": "weights FP16+cuda-hardcoded upstream; rebuilt via open_clip",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "MIT",
    "bytes": 1216107160,
    "sha256": "3cc01eff52de9df959e0d86d98c78da895e3a42e9155d56dc4947bf15f0a9252",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/univfd.onnx"
   },
   {
    "id": "npr",
@@ -746,13 +746,13 @@
    "output": "sigmoid",
    "aiIndex": [],
    "auc": 0.607,
-   "note": "AUC at cap1280; native-res AUC 0.473",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "unspecified",
    "bytes": 5744211,
    "sha256": "03a0aefb9166e48d46103c2d55a06c85ec00e0d1bb488a6b84acd9fd175a565a",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/npr.onnx"
   },
   {
    "id": "nahrawy_swint",
@@ -778,13 +778,13 @@
     1
    ],
    "auc": 0.626,
-   "note": "",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "unspecified",
    "bytes": 111961599,
    "sha256": "3e38e400f226a79a5a97ef6d18f8a012c459bcea3eb3ab722a1ff3f1890a6905",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nahrawy_swint.onnx"
   },
   {
    "id": "openfake_swinv2",
@@ -810,13 +810,13 @@
     1
    ],
    "auc": 0.689,
-   "note": "pure-gen AUC 1.000; real FPR 1/17 @0.5",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "unknown",
    "bytes": 366512681,
    "sha256": "8f739847aef6632f02598fb9b8d8449f508de99a63463d84e55207c1619cec06",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/openfake_swinv2.onnx"
   },
   {
    "id": "dinov2_deepfake",
@@ -842,13 +842,13 @@
     0
    ],
    "auc": 0.599,
-   "note": "camera-opt AUC 0.747 (flipped); ai=softmax[0]",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "apache-2.0",
    "bytes": 90144267,
    "sha256": "4502a11a51d899fa409c094177fa82e349042991c099243469c6d8c3204cc956",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/dinov2_deepfake.onnx"
   },
   {
    "id": "trufor",
@@ -872,13 +872,13 @@
    "output": "prob",
    "aiIndex": [],
    "auc": 0.94,
-   "note": "拼接图 det 0.94；对 AI 生成无效；仅 M5 模式",
+   "note": "由 GitHub Release 模型资产下载（原自行转换模型）",
    "license": "GRIP-UNINA nonprofit",
    "bytes": 275696957,
    "sha256": "1a1ebbc87ad0fcb5cd9c877bab1d62cc950ed8346a6123bf970bd332988870c2",
    "builtin": false,
-   "source": "import",
-   "url": ""
+   "source": "http",
+   "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/trufor.onnx"
   }
  ]
 }

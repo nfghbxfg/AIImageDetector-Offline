@@ -13,14 +13,13 @@ android {
         applicationId = "com.aidetector.offline"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.8"
+        versionCode = 11
+        versionName = "1.9"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
-    // 签名可选：仅当 app/keystore/release.jks 存在时用发布密钥签名；
-    // 否则使用 Android 默认 debug 签名，保证 clone 后可直接 assembleRelease。
-    // 私钥不随源码发布。需要同签名覆盖安装时，自行放置 release.jks 并设置环境变量：
+    // 签名可选：仅当 app/keystore/release.jks 存在时用发布密钥签名；否则用默认 debug 签名。
+    // 需要同签名覆盖安装时，自行放置 release.jks 并设置环境变量：
     //   AIDETECTOR_STORE_PASSWORD / AIDETECTOR_KEY_ALIAS / AIDETECTOR_KEY_PASSWORD
     signingConfigs {
         create("release") {

@@ -13,7 +13,7 @@
 - **12 种检测模式**：极速、标准、精细、纯生成、编辑取证、人脸、Mesmer 专项、场景、细节、经典模型组、单模型对比、自定义组合
 - **局部热点框**：Mesmer 与 TruFor 的可疑区域以纯色边框直接画在图片上（红框 / 青框）
 - **完全离线推理**：图片不上传，模型下载后所有计算在本地完成
-- **模型管理**：应用内断点续传下载、本地导入、SHA-256 校验、删除确认
+- **模型管理**：全部模型应用内断点续传下载（HF 镜像站 + GitHub 模型资产）、SHA-256 校验、删除确认
 - **历史记录**：保存判定、分数与缩略图，原子写盘防止损坏
 
 ---
@@ -37,10 +37,10 @@ cp local.properties.example local.properties
 APK 不内置任何权重。首次使用进入「模型」页：
 
 - **可下载模型（15 项）**：点「下载」，从 HF 镜像站获取，支持中断续传与哈希校验
-- **需导入模型（11 项）**：将对应独立模型包解压得到 `.onnx`，点「导入」选择文件
+- **自行转换模型（11 项）**：从 GitHub Release `models` 资产下载（本版起无需手动导入；导入同名文件仍作兜底）
 - **Mesmer 专项**：需下载 6 个组件（PE-L 8bit + PE-G 四段 4bit + 线性头，约 1.62 GB）后统一推理
 
-各模型的下载地址、大小与官方 SHA-256 均在 `app/src/main/assets/manifest.json`。
+各模型的下载地址、大小与 SHA-256 均在 `app/src/main/assets/manifest.json`。
 
 ### 3. 检测
 
@@ -69,7 +69,7 @@ APK 不内置任何权重。首次使用进入「模型」页：
 
 ## 模型清单
 
-完整字段见 `app/src/main/assets/manifest.json`。按来源分为两类：
+完整字段见 `app/src/main/assets/manifest.json`。按来源分为三类：
 
 **应用内下载（HF 镜像站，15 项）**：mirage_siglip2、lpx_swinv2、capcheck_vitb、deepfake_v2、community_vits384、distilled_vits、ai_vs_df_vs_real、resnet50、convnext_t、Mesmer 六组件（pel / peg_a~d / head）。
 
@@ -120,7 +120,8 @@ app/src/test/           判定逻辑单元测试
 
 已发布的 APK 位于 [Releases](https://github.com/nfghbxfg/AIImageDetector-Offline/releases)：
 
-- **v1.8**（推荐）：画框版，热点图中标注 + 异步加速 + TruFor 定位
+- **v1.9**（推荐）：全下载版，11 个自行转换模型改为 GitHub Release 直接下载，无需手动导入
+- **v1.8**：画框版，热点图中标注 + 异步加速 + TruFor 定位
 - **v1.1**：纯下载版空壳 APK（70 MB）
 - v1.0：完整内置版（1.6 GB），体积过大未上传至 Releases；源码可自行构建
 - v1.2–v1.7：中间修复/优化版本，打包时被新版本覆盖，未保留独立 APK；变更内容见 `CHANGELOG.md`

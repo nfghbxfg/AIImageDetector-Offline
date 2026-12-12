@@ -16,7 +16,7 @@ enum class ScanMode(val cn: String, val desc: String) {
     STANDARD("标准检测", "七模型联合，六类标签，默认"),
     DEEP("精细分析", "加 512 分块，输出局部热点"),
     PURE_GEN("纯生成专项", "五个生成检测器，含生成器归因"),
-    EDIT_FORENSIC("编辑取证", "TruFor det 判据 + loc 定位框（需导入）"),
+    EDIT_FORENSIC("编辑取证", "TruFor det 判据 + loc 定位框（需下载）"),
     FACE("人脸专项", "深伪双模型整图判断，AI 阈值 0.75"),
     MESMER("Mesmer 专项", "双骨干五视图融合，强于 Smaug；含局部热点分析（较慢）"),
     SCENE("场景专项", "新闻/摄影与 SDXL 场景模型，参考结论"),

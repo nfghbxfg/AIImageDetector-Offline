@@ -523,10 +523,10 @@ fun ModelsTab(vm: MainViewModel, st: UiState) {
             Text("已就绪 $readyCount/${st.models.size}", color = if (readyCount == 0) Warn else TextDim, fontSize = 12.sp)
         }
         Spacer(Modifier.height(4.dp))
-        Text("APK 不内置权重：可下载模型从 HF 镜像站获取，自行转换的模型通过独立模型包导入。", color = TextDim, fontSize = 11.sp)
+        Text("APK 不内置权重：所有模型均可在应用内下载（公开 ONNX 走 HF 镜像站，自制 ONNX 走 GitHub 模型资产）。", color = TextDim, fontSize = 11.sp)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("共 ${st.models.count { it.canDownload }} 个可直接下载 · ${st.models.count { it.needImport }} 个需导入",
+            Text("共 ${st.models.count { it.canDownload }} 个可直接下载" + if (st.models.any { it.needImport }) " · ${st.models.count { it.needImport }} 个需导入" else "",
                 color = TextDim, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
             Text("导入文件", color = Accent, fontSize = 12.sp,
@@ -585,7 +585,7 @@ fun ModelsTab(vm: MainViewModel, st: UiState) {
                                 color = if (ready) Ok else Warn, fontSize = 10.sp
                             )
                             ready -> Text("已就绪", color = Ok, fontSize = 10.sp)
-                            m.canDownload -> Text("可下载 · HF 镜像站", color = TextDim, fontSize = 10.sp)
+                            m.canDownload -> Text(if (m.url.contains("github.com")) "可下载 · GitHub 模型资产" else "可下载 · HF 镜像站", color = TextDim, fontSize = 10.sp)
                             m.needImport -> Text("需导入独立模型包", color = Warn, fontSize = 10.sp)
                             else -> Text("无可用 ONNX 源", color = TextDim, fontSize = 10.sp)
                         }
