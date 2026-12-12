@@ -2,7 +2,9 @@
 
 **完全离线的 Android AI 图像检测与取证应用。** 本应用基于 ONNX Runtime 在设备端运行 20 余个公开检测模型，对输入图像给出六类标签判定、局部热点框标注、检测证据与不确定性提示。APK 不内置模型权重；全部 26 个模型均可在应用内下载，下载过程支持断点续传与 SHA-256 校验。
 
-当前版本 **2.0.0**：判定链、Mesmer 热力图与 TruFor 输出语义已与官方实现逐项对齐；新增 TruFor `conf` / Noiseprint++、C2PA/IPTC 元数据声明与生成器归因。
+当前版本 **2.1.0**：判定链、Mesmer 热力图与 TruFor 输出语义已与官方实现逐项对齐；模型下载支持「HF 镜像 + HF 主站」双链路自动回退。
+
+**Languages**: 简体中文（本文件） · [English](README_EN.md)
 
 > 本项目为研究与取证辅助工具。判定结果仅供参考，不应作为司法认定或学术不端认定的唯一依据。
 
@@ -40,9 +42,25 @@ cp local.properties.example local.properties
 
 APK 不内置任何权重。首次启动后进入「模型」页面，全部 26 个模型均可在此下载：
 
-- **Hugging Face 镜像站（15 项）**：包括 9 个公开 ONNX 检测器与 Mesmer 的 6 个组件（PE-L 8bit、PE-G 四段、线性头，合计约 1.62 GB）。
-- **GitHub 模型资产（11 项）**：自行转换的 ONNX 模型，存放于本仓库 `models` Release 资产中。
+- **Hugging Face（15 项）**：9 个公开 ONNX 检测器与 Mesmer 的 6 个组件（PE-L 8bit、PE-G 四段、线性头，合计约 1.62 GB）。
+  - 每个文件同时登记镜像站 `url`（`hf-mirror.com`）与主站 `urlHf`（`huggingface.co`）；镜像失败（超时 / 5xx / 校验失败）自动切换主站重试，两条链路共用断点文件。
+- **GitHub 模型资产（11 项）**：自行转换的 ONNX 模型，存放于本仓库 `models` Release 资产中，无 HF 主站链路。
 - **Mesmer 专项**：需下载其 6 个组件后方可执行统一推理。
+
+清单字段示例（`app/src/main/assets/manifest.json`）：
+
+```json
+{
+  "id": "openfake_swinv2",
+  "file": "openfake_swinv2.onnx",
+  "url":   "https://github.com/<owner>/<repo>/releases/download/models/openfake_swinv2.onnx",
+  "urlHf": "",
+  "bytes": 366512681,
+  "sha256": "8f739847...cec06",
+  "flip": false,
+  "vote": true
+}
+```
 
 各模型的下载地址、文件大小与 SHA-256 均记录于 `app/src/main/assets/manifest.json`。
 
@@ -101,7 +119,9 @@ APK 不内置任何权重。首次启动后进入「模型」页面，全部 26 
 
 ```
 app/src/main/java/com/aidetector/offline/
-  core/     判定引擎、ONNX 运行时、图像管线、Mesmer 引擎、取证特征、下载与安装
+  core/     判定引擎（DecisionEngine/Classifier/Consensus）、ONNX 运行时、图像管线
+            （ImagePipeline/Resampler/Fusion/Fp16）、Mesmer 引擎、TruFor 解码、
+            元数据声明（Metadata）、取证特征、下载与安装
   data/     历史记录、ViewModel
   ui/       Compose 主题
   MainActivity.kt
@@ -116,7 +136,14 @@ app/src/test/           判定逻辑单元测试
 
 ## 验证
 
-执行 `./gradlew :app:testReleaseUnitTest` 可运行 6 个判定逻辑单元测试，覆盖失败主判据不误判、强主判据单佐证高置信、LPX 降级等场景。
+执行 `./gradlew :app:testReleaseUnitTest` 可运行 **61 项**单元测试，覆盖：
+
+- 判定层：失败主判据不误判、强主判据单佐证高置信、LPX 降级。
+- 六分类：整图全 AI 不误判局部重绘、NPR 缺失仍可判完全生成、双峰混合。
+- 组合共识：反向模型翻转、无信息模型剔除、单模型不夸大置信。
+- TruFor：四路输出按形状解码、conf 均值、Noiseprint++ 统计、定位框绝对阈值。
+- 重采样与融合：Pillow 同款核、rank-normalise、fp16 舍入、热力图网格与官方一致。
+- 边界回归：npp 网格越界、元数据未知文件大小、下载双源候选。
 
 各模型的输入输出契约已使用 onnxruntime 逐一校验；Mesmer 的 fp16 舍入实现与 numpy float16 逐值比对结果一致，端到端推理链已验证。详细证据见 `docs/`。
 
@@ -135,6 +162,20 @@ app/src/test/           判定逻辑单元测试
 所有已发布 APK 使用相同包名 `com.aidetector.offline` 与相同签名，versionCode 递增，可直接覆盖安装。
 
 ---
+
+## 版本历史
+
+| 版本 | 要点 | 变更 |
+|---|---|---|
+| v2.1.0 | HF 镜像 + 主站双链路下载；文档与英文版 | [CHANGELOG](CHANGELOG.md) |
+| v2.0.0 | 判定链 / Mesmer 热力图 / TruFor 输出语义对齐官方；六分类重构；组合共识去偏 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v2.0.0) |
+| v1.9.2 | 回归修复：npp 网格越界、元数据未知尺寸失效、证据跨模式残留 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v1.9.2) |
+| v1.9.1 | 官方功能补全：TruFor conf / Noiseprint++、C2PA/IPTC 元数据、生成器归因 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v1.9.1) |
+| v1.9 | 全部模型改为应用内下载 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v1.9) |
+| v1.8 | 局部热点画框、Mesmer 异步、TruFor 定位 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v1.8) |
+| v1.1 | 纯下载版空壳 APK | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v1.1) |
+
+各版本的源码快照可通过对应 tag 检出（`git checkout v2.0.0`）；APK 见 Releases 资产。
 
 ## 与官方实现的数值对齐
 

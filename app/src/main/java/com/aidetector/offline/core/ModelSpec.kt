@@ -23,6 +23,8 @@ data class ModelSpec(
     val sha256: String,
     val builtin: Boolean,
     val url: String,
+    /** 同一文件的 Hugging Face 主站直链；镜像不可用时回退（自制模型为空） */
+    val urlHf: String = "",
     val source: String,
     /** 反向模型：输出的是"像真"概率，需 1-p 归一化到 AI 方向 */
     val flip: Boolean = false,
@@ -70,6 +72,7 @@ data class ModelSpec(
                 sha256 = o.optString("sha256", ""),
                 builtin = o.optBoolean("builtin", false),
                 url = o.optString("url", ""),
+                urlHf = o.optString("urlHf", ""),
                 source = o.optString("source", if (o.optString("url", "").isNotBlank()) "http" else "none"),
                 // 清单未显式声明时按 AUC 推导：明显低于 0.5 视为反向，≈0.5 不投票
                 flip = o.optBoolean("flip", auc in 0.01..0.48),

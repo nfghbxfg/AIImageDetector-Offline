@@ -1,5 +1,5 @@
 {
- "version": "2.0.0",
+ "version": "2.1.0",
  "name": "AI 图像检测（下载版）",
  "models": [
   {
@@ -33,7 +33,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_mirage_siglip2_base_fp32.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_mirage_siglip2_base_fp32.onnx"
   },
   {
    "id": "lpx_swinv2",
@@ -66,7 +67,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_lpx_swinv2_large_fp32.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_lpx_swinv2_large_fp32.onnx"
   },
   {
    "id": "capcheck_vitb",
@@ -100,7 +102,8 @@
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_capcheck_vit_base_fp32.onnx",
    "flip": true,
-   "vote": true
+   "vote": true,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_capcheck_vit_base_fp32.onnx"
   },
   {
    "id": "deepfake_v2",
@@ -133,7 +136,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_deepfake_v2_vit_base_fp32.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_deepfake_v2_vit_base_fp32.onnx"
   },
   {
    "id": "community_vits384",
@@ -165,7 +169,8 @@
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_community_forensics_vit_small_384_fp32.onnx",
    "flip": true,
-   "vote": true
+   "vote": true,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_community_forensics_vit_small_384_fp32.onnx"
   },
   {
    "id": "smogy_swinb",
@@ -199,7 +204,8 @@
    "source": "retired",
    "url": "",
    "retired": true,
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "mesmer",
@@ -230,7 +236,8 @@
    "builtin": false,
    "url": "",
    "source": "composite",
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "mesmer_pel",
@@ -261,7 +268,8 @@
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q8/pel.onnx?download=true",
    "source": "http",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q8/pel.onnx?download=true"
   },
   {
    "id": "mesmer_peg_a",
@@ -292,7 +300,8 @@
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_a.onnx?download=true",
    "source": "http",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_a.onnx?download=true"
   },
   {
    "id": "mesmer_peg_b",
@@ -323,7 +332,8 @@
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_b.onnx?download=true",
    "source": "http",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_b.onnx?download=true"
   },
   {
    "id": "mesmer_peg_c",
@@ -354,7 +364,8 @@
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_c.onnx?download=true",
    "source": "http",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_c.onnx?download=true"
   },
   {
    "id": "mesmer_peg_d",
@@ -385,7 +396,8 @@
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_d.onnx?download=true",
    "source": "http",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/q4/peg_d.onnx?download=true"
   },
   {
    "id": "mesmer_head",
@@ -416,7 +428,8 @@
    "builtin": false,
    "url": "https://hf-mirror.com/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/peg_head.bin?download=true",
    "source": "http",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/WeReCooking/Mesmer-AI-Image-Detector-ONNX-WebGPU/resolve/main/peg_head.bin?download=true"
   },
   {
    "id": "distilled_vits",
@@ -449,7 +462,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_distilled_vit_small_fp32.onnx",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_distilled_vit_small_fp32.onnx"
   },
   {
    "id": "ai_vs_df_vs_real",
@@ -483,7 +497,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_ai_vs_deepfake_vs_real_fp32.onnx",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_ai_vs_deepfake_vs_real_fp32.onnx"
   },
   {
    "id": "resnet50",
@@ -516,7 +531,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_resnet50_fp32.onnx",
-   "vote": false
+   "vote": false,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_resnet50_fp32.onnx"
   },
   {
    "id": "convnext_t",
@@ -549,7 +565,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://hf-mirror.com/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_convnext_tiny_fp32.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": "https://huggingface.co/T8RIN/imagetoolbox-models/resolve/main/detectors/ai_detector_convnext_tiny_fp32.onnx"
   },
   {
    "id": "sdxl_detector",
@@ -582,7 +599,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/sdxl_detector.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "ateeqq_siglip",
@@ -616,7 +634,8 @@
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/ateeqq_siglip.onnx",
    "flip": true,
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "umm_vitb",
@@ -650,7 +669,8 @@
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/umm_vitb.onnx",
    "flip": true,
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "nyuad_vitb",
@@ -684,7 +704,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nyuad_vitb.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "prithiv_siglip2",
@@ -718,7 +739,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/prithiv_siglip2.onnx",
-   "vote": false
+   "vote": false,
+   "urlHf": ""
   },
   {
    "id": "univfd",
@@ -750,7 +772,8 @@
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/univfd.onnx",
    "flip": true,
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "npr",
@@ -781,7 +804,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/npr.onnx",
-   "vote": false
+   "vote": false,
+   "urlHf": ""
   },
   {
    "id": "nahrawy_swint",
@@ -814,7 +838,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/nahrawy_swint.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "openfake_swinv2",
@@ -847,7 +872,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/openfake_swinv2.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "dinov2_deepfake",
@@ -880,7 +906,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/dinov2_deepfake.onnx",
-   "vote": true
+   "vote": true,
+   "urlHf": ""
   },
   {
    "id": "trufor",
@@ -911,7 +938,8 @@
    "builtin": false,
    "source": "http",
    "url": "https://github.com/nfghbxfg/AIImageDetector-Offline/releases/download/models/trufor.onnx",
-   "vote": false
+   "vote": false,
+   "urlHf": ""
   }
  ]
 }

@@ -22,13 +22,56 @@ object ModelDownloader {
     private const val READ_TIMEOUT = 60_000
     private const val BUF = 256 * 1024
 
-    /** 下载并校验，返回最终文件；失败抛异常，.part 保留以便续传 */
+    /**
+     * 下载并校验，返回最终文件；失败抛异常，.part 保留以便续传。
+     *
+     * 同一文件可能有两条链路：HF 镜像（url，国内快）与 HF 主站（urlHf）。
+     * 镜像失败（超时/5xx/校验失败）后自动切主站重试；两者共用 .part，可在新源上续传。
+     */
     suspend fun download(
         ctx: Context,
         spec: ModelSpec,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
         require(spec.canDownload) { "该模型没有可用的下载地址" }
+        val sources = sourcesOf(spec)
+        var last: Throwable? = null
+        for ((sourceUrl, label) in sources) {
+            try {
+                return@withContext fetch(ctx, spec, sourceUrl, onProgress)
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                last = t
+                // 记录已尝试的源，便于用户判断是网络问题还是文件问题
+                lastErrorSources = "$label: ${t.message}"
+            }
+        }
+        throw java.io.IOException(
+            "下载失败（已尝试 ${sources.joinToString("/") { it.second }}）：${last?.message ?: "未知错误"}"
+        )
+    }
+
+    /** 最近一次失败来源，供 UI 展示 */
+    @Volatile
+    var lastErrorSources: String = ""
+
+    /**
+     * 下载源候选：镜像优先（国内快），主站兜底。
+     * 自制模型只有 GitHub 资产一条链路，返回值仍是单元素列表。
+     */
+    fun sourcesOf(spec: ModelSpec): List<Pair<String, String>> = buildList {
+        if (spec.url.isNotBlank()) add(spec.url to "HF 镜像")
+        if (spec.urlHf.isNotBlank() && spec.urlHf != spec.url) add(spec.urlHf to "HF 主站")
+    }
+
+    /** 从指定 URL 拉取（原单源实现），保留断点续传、大小与 SHA-256 校验 */
+    private suspend fun fetch(
+        ctx: Context,
+        spec: ModelSpec,
+        sourceUrl: String,
+        onProgress: (Long, Long) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
         val dir = ModelRegistry.modelsDir(ctx)
         val dst = File(dir, spec.file)
         if (dst.exists() && dst.length() > 1024) {
@@ -61,7 +104,7 @@ object ModelDownloader {
         var conn: HttpURLConnection? = null
         try {
             var existing = if (tmp.exists()) tmp.length() else 0L
-            conn = (URL(spec.url).openConnection() as HttpURLConnection).apply {
+            conn = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = CONNECT_TIMEOUT
                 readTimeout = READ_TIMEOUT
                 instanceFollowRedirects = true
@@ -73,7 +116,7 @@ object ModelDownloader {
             if (code == 416 && existing > 0) {           // 续传位置越界，重来
                 tmp.delete(); existing = 0
                 conn.disconnect()
-                conn = (URL(spec.url).openConnection() as HttpURLConnection).apply {
+                conn = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = CONNECT_TIMEOUT
                     readTimeout = READ_TIMEOUT
                     instanceFollowRedirects = true

@@ -600,7 +600,11 @@ fun ModelsTab(vm: MainViewModel, st: UiState) {
                             )
                             ready -> Text("已就绪", color = Ok, fontSize = 10.sp)
                             m.canDownload -> Text(
-                                if (m.url.contains("github.com")) "可下载 · GitHub 模型资产" else "可下载 · HF 镜像站",
+                                when {
+                                    m.url.contains("github.com") -> "可下载 · GitHub 模型资产"
+                                    m.urlHf.isNotBlank() -> "可下载 · HF 镜像（主站备用）"
+                                    else -> "可下载 · HF 镜像站"
+                                },
                                 color = TextDim, fontSize = 10.sp
                             )
                             m.needImport -> Text("需导入独立模型包", color = Warn, fontSize = 10.sp)
