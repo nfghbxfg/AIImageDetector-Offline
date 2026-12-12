@@ -116,6 +116,17 @@ app/src/test/           判定逻辑单元测试
 
 ---
 
+## 历史版本
+
+已发布的 APK 位于 [Releases](https://github.com/nfghbxfg/AIImageDetector-Offline/releases)：
+
+- **v1.8**（推荐）：画框版，热点图中标注 + 异步加速 + TruFor 定位
+- **v1.1**：纯下载版空壳 APK（70 MB）
+- v1.0：完整内置版（1.6 GB），体积过大未上传至 Releases；源码可自行构建
+- v1.2–v1.7：中间修复/优化版本，打包时被新版本覆盖，未保留独立 APK；变更内容见 `CHANGELOG.md`
+
+所有已发布 APK 同包名 `com.aidetector.offline`、同签名，versionCode 递增，可直接覆盖安装。
+
 ## 许可证
 
 项目源码采用 **Apache License 2.0**（见 `LICENSE`）。第三方模型与依赖的许可证见 `THIRD_PARTY_NOTICES.md`，模型权重版权归各自作者所有。Mesmer 为 CC-BY-NC-SA-4.0（非商业、相同方式共享），请遵守其约束。
