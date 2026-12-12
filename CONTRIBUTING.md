@@ -2,9 +2,9 @@
 
 欢迎提交 Issue 与 Pull Request。
 
-- **Bug 报告**：请附设备型号、Android 版本、模式、复现步骤与截图/报错文字
-- **模型增补**：请提供权重直链、许可证、输入输出契约与 SHA-256，并说明评测依据
-- **代码改动**：保持 `DecisionEngine` 的「失败不参与判定」与不确定提示语义；新增模型需在 `manifest.json` 登记并纳入至少一个固定模式
-- **测试**：`./gradlew :app:testReleaseUnitTest` 应通过
+- **缺陷报告**：请提供设备型号、Android 版本、所用模式、复现步骤以及相关截图或错误信息。
+- **模型增补**：请提供权重直链、许可证信息、输入输出契约、SHA-256 校验值，并附评测依据。
+- **代码改动**：须保持 `DecisionEngine` 中「失败结果不参与判定」与不确定性提示的语义。新增模型需在 `manifest.json` 中登记，并纳入至少一个固定检测模式。
+- **测试要求**：提交前应确保 `./gradlew :app:testReleaseUnitTest` 执行通过。
 
-源码许可为 Apache-2.0；贡献即视为同意该许可。请勿提交模型权重、签名私钥或本地 `local.properties`。
+项目源码采用 Apache-2.0 许可证，提交贡献即视为同意该许可。请勿提交模型权重、签名私钥或本地 `local.properties` 文件。
