@@ -35,26 +35,21 @@ object ModelDownloader {
     ): File = withContext(Dispatchers.IO) {
         require(spec.canDownload) { "该模型没有可用的下载地址" }
         val sources = sourcesOf(spec)
-        var last: Throwable? = null
+        // 逐源累积错误：并发下载多个模型时不能共享任何全局状态
+        val errors = ArrayList<String>(sources.size)
         for ((sourceUrl, label) in sources) {
             try {
                 return@withContext fetch(ctx, spec, sourceUrl, onProgress)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                last = t
-                // 记录已尝试的源，便于用户判断是网络问题还是文件问题
-                lastErrorSources = "$label: ${t.message}"
+                errors += "$label: ${t.message ?: t::class.java.simpleName}"
             }
         }
-        throw java.io.IOException(
-            "下载失败（已尝试 ${sources.joinToString("/") { it.second }}）：${last?.message ?: "未知错误"}"
+        throw IOException(
+            "已尝试 ${sources.size} 个源（${errors.joinToString("；")}）"
         )
     }
-
-    /** 最近一次失败来源，供 UI 展示 */
-    @Volatile
-    var lastErrorSources: String = ""
 
     /**
      * 下载源候选：镜像优先（国内快），主站兜底。
@@ -108,7 +103,7 @@ object ModelDownloader {
                 connectTimeout = CONNECT_TIMEOUT
                 readTimeout = READ_TIMEOUT
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "AIImageDetector/1.2 (Android)")
+                setRequestProperty("User-Agent", "AIImageDetector/2.1 (Android)")
                 setRequestProperty("Accept", "*/*")
                 if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
             }
@@ -120,7 +115,7 @@ object ModelDownloader {
                     connectTimeout = CONNECT_TIMEOUT
                     readTimeout = READ_TIMEOUT
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "AIImageDetector/1.2 (Android)")
+                    setRequestProperty("User-Agent", "AIImageDetector/2.1 (Android)")
                 }
                 code = conn.responseCode
             }

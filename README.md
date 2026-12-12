@@ -2,7 +2,7 @@
 
 **完全离线的 Android AI 图像检测与取证应用。** 本应用基于 ONNX Runtime 在设备端运行 20 余个公开检测模型，对输入图像给出六类标签判定、局部热点框标注、检测证据与不确定性提示。APK 不内置模型权重；全部 26 个模型均可在应用内下载，下载过程支持断点续传与 SHA-256 校验。
 
-当前版本 **2.1.0**：判定链、Mesmer 热力图与 TruFor 输出语义已与官方实现逐项对齐；模型下载支持「HF 镜像 + HF 主站」双链路自动回退。
+当前版本 **2.1.1**：判定链、Mesmer 热力图与 TruFor 输出语义已与官方实现逐项对齐；模型下载支持「HF 镜像 + HF 主站」双链路自动回退。本版为全仓库复核修订。
 
 **Languages**: 简体中文（本文件） · [English](README_EN.md)
 
@@ -36,7 +36,7 @@ cp local.properties.example local.properties
 ./gradlew :app:assembleRelease
 ```
 
-构建产物位于 `app/build/outputs/apk/release/`。签名配置为可选项：仓库不包含私钥；未放置 `app/keystore/release.jks` 时，使用 Android 默认调试签名即可安装。若需与已发布版本使用相同签名以实现覆盖安装，请自行准备密钥文件，并设置环境变量 `AIDETECTOR_STORE_PASSWORD`、`AIDETECTOR_KEY_ALIAS` 与 `AIDETECTOR_KEY_PASSWORD`。
+构建产物位于 `app/build/outputs/apk/release/`。签名配置为可选项，且**仓库不包含私钥，也不包含任何默认口令**：未放置 `app/keystore/release.jks`、或未设置 `AIDETECTOR_STORE_PASSWORD` 时，回退为 Android 默认调试签名（可安装，但无法覆盖已发布版本）。若需与已发布版本使用相同签名以实现覆盖安装，请自行准备密钥文件，并设置环境变量 `AIDETECTOR_STORE_PASSWORD`、`AIDETECTOR_KEY_ALIAS` 与 `AIDETECTOR_KEY_PASSWORD`。
 
 ### 准备模型
 
@@ -89,7 +89,7 @@ APK 不内置任何权重。首次启动后进入「模型」页面，全部 26 
 
 ## 模型清单
 
-完整字段见 `app/src/main/assets/manifest.json`。当前清单共 28 条记录，按来源分类如下。
+完整字段见 `app/src/main/assets/manifest.json`。当前清单共 28 条记录 = 26 个可下载模型 + 1 个逻辑组合项（mesmer）+ 1 个已退役项（smogy_swinb），按来源分类如下。
 
 **Hugging Face 镜像站下载（15 项）**：mirage_siglip2、lpx_swinv2、capcheck_vitb、deepfake_v2、community_vits384、distilled_vits、ai_vs_df_vs_real、resnet50、convnext_t，以及 Mesmer 六组件（mesmer_pel、mesmer_peg_a/b/c/d、mesmer_head）。
 
@@ -114,6 +114,32 @@ APK 不内置任何权重。首次启动后进入「模型」页面，全部 26 
 - TruFor 的 `det` 输出用于判定，`loc` 输出用于定位，二者来自同一次推理。
 
 ---
+
+### 六类输出的判据
+
+| 分类 | 判据 |
+|---|---|
+| 完全生成 | 主判据 ≥0.80 且重采样痕迹低；或分块 75% 以上 ≥0.5 且中位数 ≥0.55 |
+| AI 局部重绘 | 少数窗口明显偏高（高分组 5%–70%、最高 ≥0.70、集中度 ≥0.30）；或 Mesmer 五视图 logit 极差 ≥1.2 且主判据在 0.30–0.92 |
+| AI 编辑 | 主判据中高分 + 重采样/拼接痕迹（NPR ≥0.55、TruFor det ≥0.60、或噪声与块效应同时偏高） |
+| 混合 | 分块双峰（高分组约占一半、最高 ≥0.75）+ 编辑痕迹；或整图生成 + 编辑痕迹 |
+| 未发现痕迹 | 主判据 ≤0.15、佐证 ≤0.45、DINOv2 ≤0.40 |
+| 类型未定 | 其余 |
+
+> 局部重绘的分块判据只看分数分布，不要求整图分数低；Mesmer 视图分歧分支额外要求主判据在 0.30–0.92，避免整图确定时误判。
+
+### TruFor 的四路输出
+
+官方 `forward` 返回 `(pred, conf, det, npp)`（源码中的变量名为 `out, conf, det, modal_x`，`npp` 即 `modal_x` 导出后的张量）：
+
+| 索引 | 张量 | 形状 | 用途 |
+|---|---|---|---|
+| 0 | pred | `[1,2,H,W]` | `softmax(dim=1)[1]` → 异常图，驱动定位框 |
+| 1 | conf | `[1,1,H,W]` | 逐像素置信度（sigmoid 均值作为「模型置信度」证据） |
+| 2 | det | `[1,1]` | `sigmoid` → 整图篡改分 |
+| 3 | npp | `[1,3,H,W]` | Noiseprint++ 指纹（通道 0，能量/峰值统计） |
+
+解码按形状分派，不依赖导出顺序。框的阈值为绝对下限与峰值比例的较大者 `max(0.35, 0.55×峰值)`；只用峰值比例会在真实照片上必然产出一个框。
 
 ## 目录结构
 
@@ -145,7 +171,7 @@ app/src/test/           判定逻辑单元测试
 - 重采样与融合：Pillow 同款核、rank-normalise、fp16 舍入、热力图网格与官方一致。
 - 边界回归：npp 网格越界、元数据未知文件大小、下载双源候选。
 
-各模型的输入输出契约已使用 onnxruntime 逐一校验；Mesmer 的 fp16 舍入实现与 numpy float16 逐值比对结果一致，端到端推理链已验证。详细证据见 `docs/`。
+输入输出契约的校验范围：`convnext_t`、`resnet50` 与 Mesmer 的 PE-L 已用 onnxruntime 跑过真实权重并逐项对照；11 个自行转换的模型（openfake、DINOv2、LPX、TruFor 等）因上游未公开 ONNX 权重，仅按官方代码核对了输入尺寸、归一化与输出分派，**未做真实权重推理**。Mesmer 的 fp16 舍入与 numpy 逐位一致，端到端推理链已用真实 PE-L 权重验证。详细证据见 `docs/` 与 `CHANGELOG.md`。
 
 ---
 
@@ -153,13 +179,17 @@ app/src/test/           判定逻辑单元测试
 
 已发布的 APK 位于 [Releases](https://github.com/nfghbxfg/AIImageDetector-Offline/releases)：
 
-- **v1.9**（当前推荐）：全下载版，11 个自行转换模型改为 GitHub Release 资产直接下载，不再需要手动导入。
+- **v2.1.1**（当前推荐）：本仓库内容整体复核后的修订版，修正 Mesmer 会话释放竞态、下载错误聚合与签名口令处理。
+- **v2.1.0**：HF 镜像 + 主站双链路下载，补齐英文文档。
+- **v2.0.0**：判定链、Mesmer 热力图与 TruFor 输出语义对齐官方实现。
+- **v1.9.2 / v1.9.1**：官方功能补全与回归修复（自 v1.9 拉出的历史分支，保留导入制清单）。
+- **v1.9**：全下载版，11 个自行转换模型改为 GitHub Release 资产直接下载，不再需要手动导入。
 - **v1.8**：画框版，热点区域在图中标注，热点计算改为异步，启用 TruFor 定位图。
 - **v1.1**：纯下载版空壳 APK，约 70 MB。
 - **v1.0**：完整内置版，约 1.6 GB；因体积较大未上传至 Releases，可由源码自行构建。
-- **v1.2 至 v1.7**：中间修复与优化版本，已在后续打包过程中被覆盖，未保留独立 APK；变更内容见 `CHANGELOG.md`。
+- **v1.2 至 v1.7**：中间修复与优化版本，未保留独立 APK；变更内容见 `CHANGELOG.md`。
 
-所有已发布 APK 使用相同包名 `com.aidetector.offline` 与相同签名，versionCode 递增，可直接覆盖安装。
+**签名与覆盖安装**：v1.9 起的发布 APK 均由本项目密钥（`CN=AI Detector`）签名，包名统一为 `com.aidetector.offline`，versionCode 递增，可直接覆盖安装。v1.8 及更早的 APK 由早期构建产生，**签名未经本轮核验**；如遇签名冲突，请先卸载旧版。
 
 ---
 
@@ -167,6 +197,7 @@ app/src/test/           判定逻辑单元测试
 
 | 版本 | 要点 | 变更 |
 |---|---|---|
+| v2.1.1 | 整体复核：Mesmer 释放竞态、下载错误聚合、签名口令不再内置；文档校正 | [CHANGELOG](CHANGELOG.md) |
 | v2.1.0 | HF 镜像 + 主站双链路下载；文档与英文版 | [CHANGELOG](CHANGELOG.md) |
 | v2.0.0 | 判定链 / Mesmer 热力图 / TruFor 输出语义对齐官方；六分类重构；组合共识去偏 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v2.0.0) |
 | v1.9.2 | 回归修复：npp 网格越界、元数据未知尺寸失效、证据跨模式残留 | [Release](https://github.com/nfghbxfg/AIImageDetector-Offline/releases/tag/v1.9.2) |

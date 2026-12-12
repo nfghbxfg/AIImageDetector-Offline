@@ -1,4 +1,4 @@
-# AI Image Detector v2.1.0 — Usage Guide
+# AI Image Detector v2.1.1 — Usage Guide
 
 Package: `com.aidetector.offline` · Min SDK: Android 8.0 (API 26) · Target: Android 14 (API 34)
 ABIs: arm64-v8a, armeabi-v7a (x86 emulators unsupported)
@@ -6,6 +6,13 @@ ABIs: arm64-v8a, armeabi-v7a (x86 emulators unsupported)
 ---
 
 ## 1. What's in this release
+
+### v2.1.1 — repository-wide review
+
+- Fixed a Mesmer session-release race: switching modes while the async hotspot pass was still running could close a session that was in use, a potential native crash. Release is now mutually exclusive with inference.
+- Download failures aggregate every source's error inside the thrown exception instead of a shared global field, so concurrent downloads cannot cross-contaminate their messages.
+- Signing passwords are no longer baked into the build script: without `AIDETECTOR_STORE_PASSWORD` the build falls back to the debug key, and the repository stores no default password.
+- Documentation corrected: six-class thresholds, TruFor output naming, total model size, and signing/version notes.
 
 ### v2.1.0 — dual-path model download
 
@@ -33,11 +40,11 @@ Upstream feature completion (TruFor `conf`, Noiseprint++, C2PA/IPTC metadata, ge
 
 ## 2. Install
 
-1. Install `AIImageDetector_v2.1.0.apk`.
+1. Install `AIImageDetector_v2.1.1.apk`.
 2. Allow installation from unknown sources when prompted.
 3. The first launch downloads nothing.
 
-The APK is signed with a fixed key (`CN=AI Detector`). If an older build on the device uses a different key, uninstall it first.
+APKs from v1.9 onward are signed with this project key (`CN=AI Detector`); the repository holds neither the keystore nor its password. Signatures of v1.8 and earlier were not re-verified — uninstall the old build if the installer reports a mismatch.
 
 ---
 
@@ -76,7 +83,7 @@ Open the **Models** tab. All 26 models can be downloaded there:
 | Label | Rule |
 |---|---|
 | Fully generated | primary ≥0.80 with low resampling trace; or ≥75% tiles ≥0.5 and median ≥0.55 |
-| AI inpainted | minority of windows high (5–70%, max ≥0.70, concentration ≥0.30) with low whole-image score; or Mesmer view spread ≥1.2 |
+| AI inpainted | minority of windows high (5–70%, max ≥0.70, concentration ≥0.30); or Mesmer view spread ≥1.2 with the primary score in 0.30–0.92 |
 | AI edited | medium/high primary plus resampling or splice trace |
 | Mixed | bimodal tiles plus edit trace; or diffuse generation plus edit trace |
 | No trace found | primary ≤0.15, supporters ≤0.45, DINOv2 ≤0.40 |
@@ -110,7 +117,7 @@ Hits are reported as an informational item only. Metadata can be stripped or for
 - **Download fails on both sources** — the message lists each source's error. Retry later, switch networks, or import the file manually.
 - **SHA-256 mismatch** — the file is deleted automatically; download again.
 - **Low memory** — install DINOv2 (90 MB) and ConvNeXt (111 MB) first; Mesmer last (1.6 GB).
-- **Storage** — all models total ≈6.3 GB; keep at least 13 GB free.
+- **Storage** — all 26 downloadable models total ≈8.1 GB (Mesmer alone is 1.6 GB); keep at least 16 GB free.
 - x86/x86_64 devices and emulators cannot install this APK.
 
 ---
@@ -119,7 +126,7 @@ Hits are reported as an informational item only. Metadata can be stripped or for
 
 - No device-level UI test was run in the build environment; logic is covered by 61 unit tests plus Pillow/numpy numerical comparisons.
 - TruFor `conf`/`npp` are decoded by shape; if a custom export drops those outputs the corresponding evidence is omitted.
-- C2PA signatures are not verified — detection is marker-based and informational.
+- C2PA signatures are not verified — detection is byte-level marker matching, informational only, with a small chance of coincidental hits.
 - Scene, detail and classic modes only answer "AI or not"; they do not split the six classes.
 
 ---
@@ -128,6 +135,7 @@ Hits are reported as an informational item only. Metadata can be stripped or for
 
 | Version | versionCode | Highlights |
 |---|---|---|
+| v2.1.1 | 22 | Repository-wide review: Mesmer release race, download error aggregation, no built-in signing password |
 | v2.1.0 | 21 | HF mirror + primary dual-path download; docs and English edition |
 | v2.0.0 | 20 | Upstream alignment; six-class rework; ensemble debiasing |
 | v1.9.2 | 13 | Regression fixes (npp grid, metadata size, evidence leakage) |

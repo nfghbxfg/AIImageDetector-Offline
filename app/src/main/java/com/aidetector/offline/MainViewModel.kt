@@ -332,11 +332,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw c
             } catch (t: Throwable) {
                 lastProgress.remove(id)
-                val detail = if (ModelDownloader.lastErrorSources.isNotBlank())
-                    "（${ModelDownloader.lastErrorSources}）" else ""
                 _state.value = _state.value.copy(
                     downloads = _state.value.downloads - id,
-                    message = "${spec.name} 下载失败：${t.message} $detail".trim(),
+                    message = "${spec.name} 下载失败：${t.message ?: "未知错误"}",
                 )
             } finally {
                 // 只清理自己，避免取消后立刻重下时旧任务把新任务从表中删掉

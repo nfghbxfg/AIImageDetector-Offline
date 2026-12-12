@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * 模型注册表：从 assets/manifest.json 读取 20 条契约，
+ * 模型注册表：从 assets/manifest.json 读取全部条目（当前 28 条），
  * 并合并用户导入到 filesDir/models 的扩展模型。
  */
 class ModelRegistry(private val ctx: Context) {

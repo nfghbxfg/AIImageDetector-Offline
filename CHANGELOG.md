@@ -1,5 +1,26 @@
 # 变更日志
 
+## v2.1.1（全仓库复核版）
+
+对仓库内容做整体复核，修正 3 处代码缺陷与全部文档偏差。
+
+### 修复
+
+- **Mesmer 会话释放竞态**：`releaseAll()` 未与 `predict()` / `heatmap()` 互斥。异步热点仍在 `session.run` 时切换到其他模式，会关闭正在使用的 ONNX 会话，存在原生崩溃风险。释放逻辑改为同锁互斥。
+- **下载错误聚合**：`lastErrorSources` 是 object 级全局字段，并发下载多个模型时互相覆盖，与「列出每个源的错误」的承诺不符。改为在抛出的异常消息内逐源累积，删除全局状态。
+- **签名口令**：构建脚本为 `storePassword` / `keyPassword` 提供了硬编码默认值。改为只从环境变量读取，缺失时回退 debug 签名；仓库不再含任何口令。
+
+### 文档校正
+
+- README：删除「v1.9 为当前推荐」的过时表述；修正「所有已发布 APK 同一签名」（v1.8 及更早未经核验）；修正「输入输出契约已逐一校验」（仅 3 个模型有真实权重，11 个自制模型未做真实推理）；补六类判据表与 TruFor 四路输出表；说明 28 条 = 26 可下载 + 1 逻辑 + 1 退役。
+- 使用说明：单模型结论阈值 0.80 → 0.82；六类规则标注 v1.9 → v2.0.0；TruFor `npp` 由「本 App 不用」改为已用于噪声指纹证据；模型总体积 6.3 GB/预留 13 GB → 8.1 GB/预留 16 GB；补 `modal_x` 与 `npp` 的同义说明。
+- USAGE_EN / README_EN：同步上述修正。
+- docs/README：删除「已通过真机测试」的不实表述（实际仅做过下载链路端到端校验，UI 未真机点检）。
+- CHANGELOG：补记 v1.9.1、v1.9.2 两个历史分支。
+
+版本号 versionCode 22 / versionName 2.1.1。
+
+
 ## v2.1.0（双链路下载版）
 
 - 模型清单为 15 个来自 Hugging Face 的模型同时登记镜像直链 `url`（`hf-mirror.com`）与主站直链 `urlHf`（`huggingface.co`）。
@@ -40,6 +61,28 @@
 - 分块上限 36、热力图窗口上限 32；模型会话按 1.5× 文件大小计内存预算；Mesmer 常驻时从预算扣除。
 - 版本号 versionCode 20 / versionName 2.0.0；移除被 AGP 8.13 忽略的 `buildToolsVersion 34`。
 
+
+## v1.9.2（回归修复版，历史分支）
+
+自 v1.9 拉出的快照分支，用于保留官方功能补全后的回归修复记录。
+
+- `TruFor.nppStats` 网格越界：段宽由 `w/16` 改为 `ceil(w/16)` 并加索引保护（500×500、20×20 等尺寸抛 `ArrayIndexOutOfBoundsException`）。
+- `Metadata.scanStream` 未知文件大小时静默失效：`totalSize<=0` 改为按头部窗口扫描。
+- TruFor 证据跨模式残留：新增 `resetTrufor()`，`run()` 解析前清空。
+- 一致性：`Consensus.orient()` 只翻转 AI 方向分、保留多类 `probs`；元数据命中不再受 6 条上限截断。
+- 单元测试 47 → 56 项。versionCode 13 / versionName 1.9.2。
+
+## v1.9.1（官方功能补全版，历史分支）
+
+自 v1.9 拉出的快照分支，补齐各模型已提供但此前未消费的输出（5 项可实现缺口）。
+
+- **TruFor**：`decode` 按形状识别 `pred/conf/det/npp`；新增 `conf`（置信度均值）与 `np++`（Noiseprint++ 能量/峰值/峰值坐标）取证证据。
+- **Metadata**（新增）：C2PA/JUMBF、IPTC `DigitalSourceType`、XMP `GenerativeAI` 与生成器署名检测，信息性证据，不参与判定。
+- **NYUAD**：三类输出（dalle/real/sd）的 DALL·E / SD 分量作为「生成器归因」证据。
+- **人脸专项**：`ai_vs_df_vs_real` 的 p(Deepfake) 单独展示。
+- **Mesmer**：热点证据补 `frac_likely_ai`。
+- 不可实现项：Mesmer 的 `anchor_logit`（权重不在 ONNX 导出中）。
+- 单元测试 36 → 47 项。versionCode 12 / versionName 1.9.1。
 
 ## v1.9（全下载版）
 

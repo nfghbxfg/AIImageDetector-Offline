@@ -12,22 +12,28 @@ android {
         applicationId = "com.aidetector.offline"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "2.1.0"
+        versionCode = 22
+        versionName = "2.1.1"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
-    // 签名可选：仅当 app/keystore/release.jks 存在时用发布密钥签名；否则用默认 debug 签名。
-    // 需要同签名覆盖安装时，自行放置 release.jks 并设置环境变量：
-    //   AIDETECTOR_STORE_PASSWORD / AIDETECTOR_KEY_ALIAS / AIDETECTOR_KEY_PASSWORD
+    // 签名可选，且仓库不内置任何口令：
+    //   仅当 app/keystore/release.jks 存在、且设置了 AIDETECTOR_STORE_PASSWORD 时，
+    //   才使用发布密钥；否则回退到 debug 签名（可安装，但无法覆盖已发布版本）。
+    //   AIDETECTOR_KEY_ALIAS 缺省为 aidetector；AIDETECTOR_KEY_PASSWORD 缺省与 store 口令相同。
+    val releaseKeystore = file("keystore/release.jks")
+    val storePwd = System.getenv("AIDETECTOR_STORE_PASSWORD")
+    val keyPwd = System.getenv("AIDETECTOR_KEY_PASSWORD") ?: storePwd
+    val keyAliasEnv = System.getenv("AIDETECTOR_KEY_ALIAS") ?: "aidetector"
+    val canSignRelease = releaseKeystore.exists() && !storePwd.isNullOrBlank()
+
     signingConfigs {
-        create("release") {
-            val ks = file("keystore/release.jks")
-            if (ks.exists()) {
-                storeFile = ks
-                storePassword = System.getenv("AIDETECTOR_STORE_PASSWORD") ?: "aidetector"
-                keyAlias = System.getenv("AIDETECTOR_KEY_ALIAS") ?: "aidetector"
-                keyPassword = System.getenv("AIDETECTOR_KEY_PASSWORD") ?: "aidetector"
+        if (canSignRelease) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = storePwd.orEmpty()
+                keyAlias = keyAliasEnv
+                keyPassword = keyPwd.orEmpty()
             }
         }
     }
@@ -35,7 +41,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (file("keystore/release.jks").exists()) {
+            if (canSignRelease) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

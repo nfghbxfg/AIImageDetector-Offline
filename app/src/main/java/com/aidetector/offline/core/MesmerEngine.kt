@@ -523,6 +523,11 @@ class MesmerEngine(private val ctx: Context) {
         return HeatmapResult(boxes, tiles, evidence, crops.size, hot, unc, summary)
     }
 
+    /**
+     * 释放全部会话。必须与 [predict] / [heatmap] 互斥：
+     * 异步热点仍在 session.run 时 close 会释放 native handle，触发难以复现的原生崩溃。
+     */
+    @Synchronized
     fun releaseAll() {
         sessions.values.forEach { runCatching { it.close() } }
         sessions.clear()

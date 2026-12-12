@@ -4,7 +4,7 @@
 
 > Research and forensic aid only. Verdicts are not proof and must not be used as the sole basis for legal or academic-misconduct decisions.
 
-**Version 2.1.0** — the decision chain, Mesmer heatmap and TruFor output semantics are aligned with the upstream implementations; model downloads now fall back from the Hugging Face mirror to the primary site automatically.
+**Version 2.1.1** — the decision chain, Mesmer heatmap and TruFor output semantics are aligned with the upstream implementations; model downloads now fall back from the Hugging Face mirror to the primary site automatically.
 
 **Languages**: English (this file) · [简体中文](README.md)
 
@@ -37,7 +37,7 @@ cp local.properties.example local.properties
 ./gradlew :app:assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/release/`. Signing is optional: the repository ships no private key. Without `app/keystore/release.jks` the release build uses the default debug signature. To sign with the same key as the published APK, provide the keystore and set `AIDETECTOR_STORE_PASSWORD`, `AIDETECTOR_KEY_ALIAS` and `AIDETECTOR_KEY_PASSWORD`.
+The APK is written to `app/build/outputs/apk/release/`. Signing is optional and the repository ships **neither a private key nor any default password**: without `app/keystore/release.jks` and `AIDETECTOR_STORE_PASSWORD`, the release build falls back to the default debug signature (installable, but it cannot upgrade an already-published build). To sign with the same key as the published APK, provide the keystore and set `AIDETECTOR_STORE_PASSWORD`, `AIDETECTOR_KEY_ALIAS` and `AIDETECTOR_KEY_PASSWORD`.
 
 ### Models
 
@@ -94,11 +94,13 @@ Standard deliberately excludes Mesmer: its session is 1.6 GB and 5–10 s per im
 | Label | Rule |
 |---|---|
 | Fully generated | primary ≥ 0.80 with low resampling trace; or ≥75% of tiles ≥0.5 with tile median ≥0.55 |
-| AI inpainted | a minority of windows clearly high (5–70% high, max ≥0.70, concentration ≥0.30) while the whole-image score stays low; or Mesmer five-view logit spread ≥1.2 |
+| AI inpainted | a minority of windows clearly high (5–70% high, max ≥0.70, concentration ≥0.30); or Mesmer five-view logit spread ≥1.2 with the primary score in 0.30–0.92 |
 | AI edited | medium/high primary plus resampling or splice trace (NPR ≥0.55, TruFor det ≥0.60, or high noise inconsistency together with blockiness) |
 | Mixed | bimodal tiles (about half high, max ≥0.75) plus edit trace; or diffuse generation plus edit trace |
 | No trace found | primary ≤0.15, supporters ≤0.45, DINOv2 ≤0.40 |
 | Undetermined | everything else |
+
+The tile-based inpaint rule looks only at the score distribution, not at the whole-image score; the Mesmer-spread branch additionally requires the primary score to be in 0.30–0.92 so that a confident whole-image verdict is not re-labelled.
 
 "No trace found" means the loaded models found no generator fingerprint — it does not mean the image is authentic.
 
@@ -152,6 +154,7 @@ Ensemble weight is `(max(AUC, 1−AUC) − 0.5) × 4`, clipped to 0–1. With fe
 
 | Version | Highlights |
 |---|---|
+| v2.1.1 | Repository-wide review: Mesmer session-release race, aggregated download errors, no built-in signing password; documentation corrections |
 | v2.1.0 | HF mirror + primary dual-path download; documentation and English edition |
 | v2.0.0 | Decision chain, Mesmer heatmap and TruFor semantics aligned with upstream; six-class rework; ensemble debiasing |
 | v1.9.2 | Regressions: npp grid overflow, unknown-size metadata, cross-mode evidence leakage |
@@ -160,7 +163,7 @@ Ensemble weight is `(max(AUC, 1−AUC) − 0.5) × 4`, clipped to 0–1. With fe
 | v1.8 | Hotspot boxes, async Mesmer, TruFor localization |
 | v1.1 | Download-only shell APK |
 
-Check out any tag for the exact source snapshot (`git checkout v2.0.0`); APKs are attached to Releases.
+Check out any tag for the exact source snapshot (`git checkout v2.0.0`); APKs are attached to Releases. Every APK from v1.9 onward is signed with the same key (`CN=AI Detector`) and shares the package name, so it can upgrade in place. The v1.8 and earlier APKs were produced by earlier builds and their signatures were not re-verified here; uninstall the old build if the installer reports a signature mismatch.
 
 ---
 
