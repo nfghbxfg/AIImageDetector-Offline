@@ -282,12 +282,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _state.value = _state.value.copy(scanStep = "${spec.name} (${i + 1}/${s.compareSelected.size})")
                     val cap = if (id == "npr") 1280 else 0
                     val out = ort.run(spec, bmp, cap)
-                    // 对比页也给出 AI 方向分，否则反向模型会看起来"总说真"
-                    outs += if (spec.flip && out.ok) out.copy(
-                        aiProb = 1f - out.aiProb,
-                        probs = floatArrayOf(1f - out.aiProb, out.aiProb),
-                        flipped = true
-                    ) else out
+                    // 对比页也给出 AI 方向分，否则反向模型会看起来"总说真"；
+                    // 统一走 Consensus.orient，避免压扁多类 probs（3 类模型的归因依赖原索引）
+                    outs += Consensus.orient(spec, out)
                 }
                 _state.value = _state.value.copy(scanning = false, compareResults = outs, scanStep = "")
             } catch (t: Throwable) {

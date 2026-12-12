@@ -51,17 +51,18 @@ object Metadata {
         val hits = ArrayList<Hit>()
         for ((token, family, detail) in TOKENS) {
             val t = token.lowercase()
-            if (containsAscii(text, t)) {
-                hits += Hit(token, family, detail)
-                if (hits.size >= 6) break
-            }
+            if (containsAscii(text, t)) hits += Hit(token, family, detail)
         }
         return Result(hits)
     }
 
     /** 分块流式扫描：只取头尾窗口，避免大文件整读进内存 */
     fun scanStream(read: (offset: Long, length: Int) -> ByteArray, totalSize: Long): Result {
-        val headLen = kotlin.math.min(HEAD, maxOf(totalSize, 0L)).toInt()
+        if (totalSize <= 0L) {
+            // provider 不返回长度时不能退化成"读 0 字节"，否则元数据功能静默失效
+            return scan(read(0, HEAD.toInt()))
+        }
+        val headLen = kotlin.math.min(HEAD, totalSize).toInt()
         val head = read(0, headLen)
         if (totalSize <= HEAD + 1024) return scan(head)
         val tailLen = kotlin.math.min(TAIL, kotlin.math.max(totalSize - HEAD, 0L)).toInt()

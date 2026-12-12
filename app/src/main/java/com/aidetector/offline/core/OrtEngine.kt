@@ -57,6 +57,13 @@ class OrtEngine(private val ctx: Context) {
         return v
     }
 
+    /** 进入取证模式前清空全部 TruFor 证据，防止跨图/跨模式残留 */
+    fun resetTrufor() {
+        truforLoc = null
+        truforDet = null
+        truforConfMean = null
+        truforNpp = null
+    }
 
     private companion object {
         /** 约 2.8GB；ONNX 运行内存约为文件的 1.5 倍，按 1.5x 计入 */
@@ -130,6 +137,9 @@ class OrtEngine(private val ctx: Context) {
                     // TruFor：官方 forward 是 pred, conf, det, npp，必须按形状解码，
                     // 不能假设第 0 个是 det、第 1 个是定位图
                     if (spec.id == "trufor") {
+                        // 先清空上一条图的证据，避免推理失败时下游拿到旧值
+                        truforLoc = null; truforDet = null
+                        truforConfMean = null; truforNpp = null
                         val outs = ArrayList<TruFor.Output>(res.size())
                         for (i in 0 until res.size()) {
                             val v = res.get(i)

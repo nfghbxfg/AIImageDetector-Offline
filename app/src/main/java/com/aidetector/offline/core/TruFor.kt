@@ -249,14 +249,15 @@ object TruFor {
             }
         }
         val mean = (sum / (w * h)).toFloat()
-        val cw = max(1, w / 16)
-        val ch = max(1, h / 16)
+        // 段宽用 ceil：保证列/行数 <= 16，否则 w 不是 16 的倍数时会写出 256 格（曾复现越界崩溃）
+        val cw = max(1, kotlin.math.ceil(w / 16.0).toInt())
+        val ch = max(1, kotlin.math.ceil(h / 16.0).toInt())
         val grid = FloatArray(16 * 16)
         var gy = 0
         var gi = 0
-        while (gy < h) {
+        while (gy < h && gi < grid.size) {
             var gx = 0
-            while (gx < w) {
+            while (gx < w && gi < grid.size) {
                 val x1 = minOf(gx + cw, w); val y1 = minOf(gy + ch, h)
                 var s = 0f; var c = 0
                 for (y in gy until y1) {

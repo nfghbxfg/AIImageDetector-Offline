@@ -1,5 +1,16 @@
 # 变更日志
 
+## v1.9.2（回归修复版）
+
+对 v1.9.1 新增功能做回归，修复 3 个真实缺陷（含 1 个崩溃级）：
+
+- `TruFor.nppStats` 网格越界：段宽由 `w/16` 改为 `ceil(w/16)` 并加索引保护（500×500、20×20 等尺寸此前抛 `ArrayIndexOutOfBoundsException`）。
+- `Metadata.scanStream` 未知文件大小时静默失效：`totalSize<=0` 改为按头部窗口扫描。
+- TruFor 证据跨模式残留：新增 `resetTrufor()`，`run()` 解析前清空。
+- 一致性：`Consensus.orient()` 只翻转 AI 方向分、保留多类 `probs`；元数据命中不再受 6 条上限截断。
+- 新增 `FeatureRegressionTest` 9 项，单元测试 47 → 56 项。versionCode 13 / versionName 1.9.2。
+
+
 ## v1.9.1（官方功能补全版）
 
 对齐官方仓库，补齐各模型已提供但此前未消费的输出（共 5 项可实现缺口）：

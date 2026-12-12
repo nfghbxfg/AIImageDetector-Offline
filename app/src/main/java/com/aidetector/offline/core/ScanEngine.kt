@@ -125,6 +125,8 @@ class ScanEngine(
             mesmerSpread = null
             ort.setReserved(0)
         }
+        // 清空上一张图的 TruFor 证据（conf/npp/loc 残留会让下游误用旧值）
+        ort.resetTrufor()
         val warnings = mutableListOf<String>()
         val specs = modelsFor(mode, customIds).filter { registry.isReady(it) }
         if (specs.isEmpty()) {
@@ -272,11 +274,7 @@ class ScanEngine(
     }
 
     /** 反向模型统一归一化：翻转后所有下游都按"越高越像 AI"处理 */
-    private fun normalize(spec: ModelSpec, out: ModelOutput): ModelOutput {
-        if (!spec.flip || !out.ok) return out
-        val p = (1f - out.aiProb).coerceIn(0f, 1f)
-        return out.copy(aiProb = p, probs = floatArrayOf(p, 1f - p), flipped = true)
-    }
+    private fun normalize(spec: ModelSpec, out: ModelOutput): ModelOutput = Consensus.orient(spec, out)
 
     /**
      * 后台计算 Mesmer 局部热点（不阻塞主结论）。

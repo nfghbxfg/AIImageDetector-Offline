@@ -23,6 +23,15 @@ object Consensus {
         return ((a - 0.50) * 4.0).coerceIn(0.0, 1.0).toFloat()
     }
 
+    /**
+     * 反向模型归一化：只翻转 AI 方向分，**保留原始 probs**。
+     * 多类模型（AI/Deepfake/Real）的分量归因依赖 probs 的原始索引，压扁成 2 类会破坏它。
+     */
+    fun orient(spec: ModelSpec, out: ModelOutput): ModelOutput {
+        if (!spec.flip || !out.ok) return out
+        return out.copy(aiProb = (1f - out.aiProb).coerceIn(0f, 1f), flipped = true)
+    }
+
     fun usable(specs: List<ModelSpec>, outputs: Map<String, ModelOutput>): List<Pair<ModelSpec, Float>> =
         specs.mapNotNull { s ->
             if (!s.vote) return@mapNotNull null
